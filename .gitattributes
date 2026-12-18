@@ -1,0 +1,8 @@
+# Normalize text files to LF so Windows and Linux checkouts are identical.
+* text=auto eol=lf
+
+# Files embedded into the MSXMEDIA partition must be checked out byte-for-byte:
+# the CI verifies their SHA-256 after writing the image.
+WinStaller/assets/** -text
+assets/sysbios/** -text
+assets/licenses/** -text

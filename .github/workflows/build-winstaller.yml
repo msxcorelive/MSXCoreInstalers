@@ -292,7 +292,7 @@ jobs:
           foreach ($path in $expected.Keys) {
             if (-not (Test-Path -LiteralPath $path)) { throw "Missing $path" }
             $hash = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()
-            if ($hash -ne $expected[$path]) { throw "Hash mismatch for $path" }
+            if ($hash -ne $expected[$path]) { throw "Hash mismatch for $path (got $hash, expected $($expected[$path]))" }
           }
           $parts = @(Get-Partition -DiskNumber $disk.Number)
           if (-not ($parts | Where-Object { $_.MbrType -eq 131 })) { throw 'Persistence partition missing' }
