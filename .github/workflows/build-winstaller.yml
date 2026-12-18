@@ -201,7 +201,7 @@ jobs:
             if ($sliceHash -ne $footerHash) { throw "Slice hash mismatch: $sliceHash != $footerHash" }
 
             # The slice must be the first bytes of the official image.
-            $fs.Position = 0
+            $fs.Position = $offset
             $head = New-Object byte[] 65536
             if ($fs.Read($head, 0, $head.Length) -ne $head.Length) { throw 'Could not read slice head' }
             $imgFs = [System.IO.File]::OpenRead($img)
