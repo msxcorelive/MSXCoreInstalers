@@ -254,14 +254,30 @@ jobs:
           if (-not $disk) { throw 'VHD disk not found' }
           Write-Host "VHD disk number: $($disk.Number)"
 
-          $log = & $exe --write-disk $disk.Number --allow-internal --msx-mib 128 --persist 2>&1
+          # The app is a GUI-subsystem executable (requireAdministrator): use
+          # Start-Process -Wait with redirected streams so we actually wait for
+          # completion and capture its console output.
+          $outFile = Join-Path $env:WORK 'write-disk.out.txt'
+          $errFile = Join-Path $env:WORK 'write-disk.err.txt'
+          Remove-Item -LiteralPath $outFile, $errFile -Force -ErrorAction SilentlyContinue
+          $proc = Start-Process -FilePath $exe -ArgumentList @('--write-disk', "$($disk.Number)", '--allow-internal', '--msx-mib', '128', '--persist') `
+            -Wait -PassThru -RedirectStandardOutput $outFile -RedirectStandardError $errFile
+          $log = @()
+          if (Test-Path -LiteralPath $outFile) { $log += @(Get-Content -LiteralPath $outFile) }
+          if (Test-Path -LiteralPath $errFile) { $log += @(Get-Content -LiteralPath $errFile) }
           $log | Out-Host
-          if ($LASTEXITCODE -ne 0) { throw "write-disk failed ($LASTEXITCODE)" }
+          if ($proc.ExitCode -ne 0) { throw "write-disk failed ($($proc.ExitCode))" }
           $text = ($log | Out-String)
           if ($text -notmatch 'available as ([A-Z]):') { throw 'Drive letter not reported by write-disk' }
           $letter = $Matches[1]
 
-          $vol = Get-Volume -DriveLetter $letter -ErrorAction Stop
+          $vol = $null
+          for ($i = 0; $i -lt 20; $i++) {
+            $vol = Get-Volume -DriveLetter $letter -ErrorAction SilentlyContinue
+            if ($vol) { break }
+            Start-Sleep -Seconds 2
+          }
+          if (-not $vol) { throw "Volume $letter`: not found" }
           if ($vol.FileSystem -ne 'FAT32' -or $vol.FileSystemLabel -ne 'MSXMEDIA') {
             throw "Unexpected volume: label=[$($vol.FileSystemLabel)] fs=$($vol.FileSystem)"
           }
