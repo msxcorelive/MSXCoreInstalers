@@ -1,0 +1,414 @@
+name: Build WinStaller
+
+# Builds the official MSXCore WinStaller executables on a GitHub-hosted Windows
+# runner from the official MSXCore Live release images. No workstation, no local
+# image copy and no external runtime is required.
+#
+# Outputs (per invocation):
+#   MSXCore-WinStaller-amd64.exe  + .sha256
+#   MSXCore-WinStaller-x86.exe    + .sha256
+#   BUILD-INFO-amd64.txt / BUILD-INFO-x86.txt
+#
+# Triggers:
+#   - workflow_dispatch: manual build; optional draft Release.
+#   - push of a winstaller-v* tag: build and publish the Release.
+
+on:
+  workflow_dispatch:
+    inputs:
+      arch:
+        description: "Firmware architecture to build"
+        type: choice
+        options: [both, amd64, x86]
+        default: both
+      image_tag_amd64:
+        description: "amd64 image release tag (empty = latest of MSXCore)"
+        type: string
+        default: ""
+      image_tag_x86:
+        description: "x86 image release tag (empty = latest of MSXCore_x86)"
+        type: string
+        default: ""
+      run_vhd_test:
+        description: "Run --write-disk against a temporary 4 GiB VHD"
+        type: boolean
+        default: true
+      publish:
+        description: "Upload a draft Release with the executables"
+        type: boolean
+        default: false
+  push:
+    tags:
+      - "winstaller-v*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-winstaller
+  cancel-in-progress: false
+
+jobs:
+  select:
+    name: Resolve official images
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      matrix: ${{ steps.resolve.outputs.matrix }}
+      summary: ${{ steps.resolve.outputs.summary }}
+    steps:
+      - name: Resolve image release tags
+        id: resolve
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REQUESTED_ARCH: ${{ inputs.arch || 'both' }}
+          TAG_AMD64: ${{ inputs.image_tag_amd64 }}
+          TAG_X86: ${{ inputs.image_tag_x86 }}
+        run: |
+          set -euo pipefail
+          entries=()
+          summary=""
+          add() {
+            arch="$1"; repo="$2"; image="$3"; tag="$4"
+            if [ -z "$tag" ]; then
+              tag=$(gh release view --repo "$repo" --json tagName --jq .tagName)
+            fi
+            entries+=("{\"arch\":\"$arch\",\"repo\":\"$repo\",\"image\":\"$image\",\"tag\":\"$tag\"}")
+            summary="${summary}${arch}: ${repo}@${tag} (${image})"$'\n'
+          }
+          case "$REQUESTED_ARCH" in
+            amd64) add amd64 msxcorelive/MSXCore msxcore-live-amd64.img "$TAG_AMD64" ;;
+            x86)   add x86   msxcorelive/MSXCore_x86 msxcore-live-x86.img "$TAG_X86" ;;
+            *)     add amd64 msxcorelive/MSXCore msxcore-live-amd64.img "$TAG_AMD64"
+                   add x86   msxcorelive/MSXCore_x86 msxcore-live-x86.img "$TAG_X86" ;;
+          esac
+          matrix="{\"include\":[$(IFS=,; echo "${entries[*]}")]}"
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+          {
+            echo "summary<<SUMMARY_EOF"
+            printf '%s' "$summary"
+            echo "SUMMARY_EOF"
+          } >> "$GITHUB_OUTPUT"
+          printf '%s' "$summary"
+
+  build:
+    name: Build ${{ matrix.arch }}
+    needs: select
+    runs-on: windows-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: true
+      matrix: ${{ fromJson(needs.select.outputs.matrix) }}
+    env:
+      WORK: C:\winstaller
+      ARCH: ${{ matrix.arch }}
+      IMAGE_REPO: ${{ matrix.repo }}
+      IMAGE_TAG: ${{ matrix.tag }}
+      IMAGE_FILE: ${{ matrix.image }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check toolchain
+        shell: pwsh
+        run: |
+          $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          if (-not (Test-Path -LiteralPath $csc)) { throw "csc.exe not found: $csc" }
+          Write-Host "csc: $csc"
+          Write-Host "Runner image: $env:ImageOS $env:ImageVersion"
+          Write-Host "OS: $([System.Environment]::OSVersion.VersionString)"
+          & $csc /? | Select-Object -First 1
+
+      - name: Download official image
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path $env:WORK | Out-Null
+          gh release download $env:IMAGE_TAG --repo $env:IMAGE_REPO `
+            --pattern $env:IMAGE_FILE --pattern "$env:IMAGE_FILE.sha256" --dir $env:WORK
+          if (-not (Test-Path -LiteralPath (Join-Path $env:WORK $env:IMAGE_FILE))) {
+            throw "Download failed: $env:IMAGE_FILE"
+          }
+
+      - name: Verify image checksum
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $img = Join-Path $env:WORK $env:IMAGE_FILE
+          $sidecar = "$img.sha256"
+          if (-not (Test-Path -LiteralPath $sidecar)) { throw "Missing $sidecar" }
+          $expected = ((Get-Content -LiteralPath $sidecar -Raw) -split '\s+')[0].ToLowerInvariant()
+          $actual = (Get-FileHash -LiteralPath $img -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actual -ne $expected) {
+            throw "Image SHA-256 mismatch: got $actual, expected $expected"
+          }
+          $size = (Get-Item -LiteralPath $img).Length
+          Write-Host "Image OK: $env:IMAGE_REPO@$env:IMAGE_TAG  $size bytes  SHA-256 $actual"
+          @(
+            "### Image $env:ARCH",
+            "- repo: ``$env:IMAGE_REPO@$env:IMAGE_TAG``",
+            "- file: ``$env:IMAGE_FILE`` ($size bytes)",
+            "- SHA-256: ``$actual``"
+          ) | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+      - name: Build WinStaller (${{ matrix.arch }})
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $img = Join-Path $env:WORK $env:IMAGE_FILE
+          & "$PWD\WinStaller\build.ps1" -Arch $env:ARCH -ImagePath $img
+          if ($LASTEXITCODE -ne 0) { throw "build.ps1 failed with exit code $LASTEXITCODE" }
+
+      - name: Verify executable footer and embedded slice
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = Join-Path $PWD "WinStaller\dist\MSXCore-WinStaller-$env:ARCH.exe"
+          $img = Join-Path $env:WORK $env:IMAGE_FILE
+          $len = (Get-Item -LiteralPath $exe).Length
+          $fs = [System.IO.File]::OpenRead($exe)
+          try {
+            if ($len -lt 4096) { throw "Executable too small: $len bytes" }
+            $footer = New-Object byte[] 64
+            $fs.Position = $len - 64
+            if ($fs.Read($footer, 0, 64) -ne 64) { throw 'Could not read footer' }
+            $magic = [System.Text.Encoding]::ASCII.GetString($footer, 0, 13)
+            if ($magic -ne 'MSXCORE-IMG-V1') { throw "Bad footer magic: '$magic'" }
+            $offset = [BitConverter]::ToInt64($footer, 16)
+            $size = [BitConverter]::ToInt64($footer, 24)
+            if ($offset -le 0 -or $size -le 0) { throw 'Invalid footer geometry' }
+            if (($offset + $size + 64) -ne $len) { throw "Footer geometry mismatch: $offset + $size + 64 != $len" }
+
+            $sha = [System.Security.Cryptography.SHA256]::Create()
+            try {
+              $fs.Position = $offset
+              $buf = New-Object byte[] 4194304
+              $remaining = $size
+              while ($remaining -gt 0) {
+                $want = [int][Math]::Min([long]$buf.Length, $remaining)
+                $n = $fs.Read($buf, 0, $want)
+                if ($n -le 0) { throw 'Unexpected end of embedded slice' }
+                [void]$sha.TransformBlock($buf, 0, $n, $buf, 0)
+                $remaining -= $n
+              }
+              [void]$sha.TransformFinalBlock((New-Object byte[] 0), 0, 0)
+              $sliceHash = ([BitConverter]::ToString($sha.Hash)).Replace('-', '').ToLowerInvariant()
+            } finally { $sha.Dispose() }
+
+            $footerHash = ([BitConverter]::ToString($footer, 32, 32)).Replace('-', '').ToLowerInvariant()
+            if ($sliceHash -ne $footerHash) { throw "Slice hash mismatch: $sliceHash != $footerHash" }
+
+            # The slice must be the first bytes of the official image.
+            $fs.Position = 0
+            $head = New-Object byte[] 65536
+            if ($fs.Read($head, 0, $head.Length) -ne $head.Length) { throw 'Could not read slice head' }
+            $imgFs = [System.IO.File]::OpenRead($img)
+            try {
+              $imgHead = New-Object byte[] 65536
+              if ($imgFs.Read($imgHead, 0, $imgHead.Length) -ne $imgHead.Length) { throw 'Could not read image head' }
+            } finally { $imgFs.Close() }
+            for ($i = 0; $i -lt $head.Length; $i++) {
+              if ($head[$i] -ne $imgHead[$i]) { throw "Slice differs from image at byte $i" }
+            }
+          } finally { $fs.Close() }
+
+          $exeHash = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          Write-Host "Executable OK: $len bytes (core $offset + slice $size + footer 64)"
+          Write-Host "Embedded slice SHA-256: $sliceHash"
+          Write-Host "Executable SHA-256: $exeHash"
+
+      - name: CLI smoke tests (no elevation required)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $img = Join-Path $env:WORK $env:IMAGE_FILE
+          & "$PWD\WinStaller\build.ps1" -Arch $env:ARCH -ImagePath $img -AsInvoker
+          if ($LASTEXITCODE -ne 0) { throw "dev build failed ($LASTEXITCODE)" }
+          $dev = Join-Path $PWD "WinStaller\build\MSXCore-WinStaller-$env:ARCH.dev.exe"
+          & $dev --version
+          if ($LASTEXITCODE -ne 0) { throw "--version failed ($LASTEXITCODE)" }
+          & $dev --selftest-fat32 (Join-Path $env:WORK 'fat32.img') 128
+          if ($LASTEXITCODE -ne 0) { throw "--selftest-fat32 failed ($LASTEXITCODE)" }
+          & $dev --selftest-ext2 (Join-Path $env:WORK 'ext2.img') 64
+          if ($LASTEXITCODE -ne 0) { throw "--selftest-ext2 failed ($LASTEXITCODE)" }
+
+      - name: VHD write test (${{ matrix.arch }})
+        if: ${{ inputs.run_vhd_test }}
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = Join-Path $PWD "WinStaller\dist\MSXCore-WinStaller-$env:ARCH.exe"
+          $vhd = Join-Path $env:WORK 'smoke.vhd'
+          "create vdisk file=`"$vhd`" maximum=4096 type=expandable`nselect vdisk file=`"$vhd`"`nattach vdisk" |
+            diskpart | Out-Host
+          $disk = $null
+          for ($i = 0; $i -lt 30; $i++) {
+            $disk = Get-Disk | Where-Object {
+              $_.BusType -eq 'File Backed Virtual' -and $_.Size -ge 3GB -and $_.Size -le 5GB
+            } | Select-Object -First 1
+            if ($disk) { break }
+            Start-Sleep -Seconds 2
+          }
+          if (-not $disk) { throw 'VHD disk not found' }
+          Write-Host "VHD disk number: $($disk.Number)"
+
+          $log = & $exe --write-disk $disk.Number --allow-internal --msx-mib 128 --persist 2>&1
+          $log | Out-Host
+          if ($LASTEXITCODE -ne 0) { throw "write-disk failed ($LASTEXITCODE)" }
+          $text = ($log | Out-String)
+          if ($text -notmatch 'available as ([A-Z]):') { throw 'Drive letter not reported by write-disk' }
+          $letter = $Matches[1]
+
+          $vol = Get-Volume -DriveLetter $letter -ErrorAction Stop
+          if ($vol.FileSystem -ne 'FAT32' -or $vol.FileSystemLabel -ne 'MSXMEDIA') {
+            throw "Unexpected volume: label=[$($vol.FileSystemLabel)] fs=$($vol.FileSystem)"
+          }
+          $expected = @{
+            "$($letter):\LEEME.TXT"                              = '387ef78309dfd1f750620eef375fcbf69be5df09d9210814773d13e86c595a3e'
+            "$($letter):\SYSBIOS\machines\RainBIOS_MSX1.xml"     = '02fb36734b1b4aeab1cec754bc96129c32860b4873d6b3e13b41ae76bd3cbf18'
+            "$($letter):\SYSBIOS\systemroms\rainbios_msx1.rom"   = '12b3a887cfacb7e1e2657069f9ef780ef2cded06fb75188220ff3f193dcb4d5d'
+            "$($letter):\SYSBIOS\LEEME.txt"                      = '950a894feddc5299c2a1597ffdbc299e3c82b89bb32e1d4115631f5cc7f4540f'
+            "$($letter):\SYSBIOS\README.txt"                     = '35477f83a5cd9369fa2da15ba4112c9712f349b6846231f45b496e05cbe0a661'
+            "$($letter):\SYSBIOS\RainBIOS-LICENSES.txt"          = 'fd9cb2ef6d671d29321418b5b9ccf03fac4b087a1519e36f65f7dd99523a00b3'
+          }
+          foreach ($path in $expected.Keys) {
+            if (-not (Test-Path -LiteralPath $path)) { throw "Missing $path" }
+            $hash = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($hash -ne $expected[$path]) { throw "Hash mismatch for $path" }
+          }
+          $parts = @(Get-Partition -DiskNumber $disk.Number)
+          if (-not ($parts | Where-Object { $_.MbrType -eq 131 })) { throw 'Persistence partition missing' }
+          if (-not ($parts | Where-Object { $_.MbrType -eq 12 })) { throw 'MSXMEDIA partition missing' }
+          Write-Host "VHD OK: $letter`: MSXMEDIA FAT32 + persistence, files verified"
+
+      - name: Detach test VHD
+        if: always()
+        shell: powershell
+        run: |
+          $vhd = Join-Path $env:WORK 'smoke.vhd'
+          if (Test-Path -LiteralPath $vhd) {
+            "select vdisk file=`"$vhd`"`ndetach vdisk" | diskpart | Out-Host
+            Start-Sleep -Seconds 2
+            Remove-Item -LiteralPath $vhd -Force -ErrorAction SilentlyContinue
+          }
+
+      - name: Write build info
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = Join-Path $PWD "WinStaller\dist\MSXCore-WinStaller-$env:ARCH.exe"
+          $img = Join-Path $env:WORK $env:IMAGE_FILE
+          $info = @(
+            "MSXCore WinStaller build"
+            "========================="
+            "arch          : $env:ARCH"
+            "image repo    : $env:IMAGE_REPO"
+            "image tag     : $env:IMAGE_TAG"
+            "image file    : $env:IMAGE_FILE"
+            "image size    : $((Get-Item -LiteralPath $img).Length) bytes"
+            "image sha256  : $(((Get-Content -LiteralPath "$img.sha256" -Raw) -split '\s+')[0])"
+            "exe file      : $((Get-Item -LiteralPath $exe).Name)"
+            "exe size      : $((Get-Item -LiteralPath $exe).Length) bytes"
+            "exe sha256    : $(((Get-Content -LiteralPath "$exe.sha256" -Raw) -split '\s+')[0])"
+            "source commit : $env:GITHUB_SHA"
+            "workflow run  : $env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"
+            "runner image  : $env:ImageOS $env:ImageVersion"
+            "built (UTC)   : $([DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ'))"
+          ) -join "`n"
+          Set-Content -LiteralPath "WinStaller\dist\BUILD-INFO-$env:ARCH.txt" -Value $info -Encoding utf8
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: winstaller-${{ matrix.arch }}
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
+          path: |
+            WinStaller/dist/MSXCore-WinStaller-${{ matrix.arch }}.exe
+            WinStaller/dist/MSXCore-WinStaller-${{ matrix.arch }}.exe.sha256
+            WinStaller/dist/BUILD-INFO-${{ matrix.arch }}.txt
+
+  release:
+    name: Publish release
+    needs: [select, build]
+    if: ${{ github.event_name == 'push' || inputs.publish }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Compose release notes
+        run: |
+          set -euo pipefail
+          cd dist
+          tag="${{ github.ref_name }}"
+          if [ "${{ github.event_name }}" != "push" ]; then
+            tag="winstaller-$(date -u +%Y%m%d-%H%M)"
+          fi
+          echo "TAG=$tag" >> "$GITHUB_ENV"
+
+          table_en="| Executable | Size (bytes) | SHA-256 |\n|---|---:|---|\n"
+          table_es="| Ejecutable | Tamano (bytes) | SHA-256 |\n|---|---:|---|\n"
+          for f in MSXCore-WinStaller-*.exe; do
+            size=$(stat -c %s "$f")
+            hash=$(awk '{print $1}' "$f.sha256")
+            table_en="${table_en}| \`$f\` | $size | \`$hash\` |\n"
+            table_es="${table_es}| \`$f\` | $size | \`$hash\` |\n"
+          done
+
+          {
+            echo "# MSXCore WinStaller"
+            echo
+            echo "Built from the official MSXCore Live images listed below. Run the executable"
+            echo "that matches your edition: \`-amd64\` for MSXCore Live amd64, \`-x86\` for"
+            echo "MSXCore Live x86. Both are 64-bit Windows applications (UAC required)."
+            echo
+            echo "## English"
+            echo
+            printf "$table_en"
+            echo
+            echo "- Writes the ISO/EFI area to a USB drive and rebuilds a fresh FAT32 \`MSXMEDIA\`"
+            echo "  partition (1,024 MiB by default, 128-32,768 MiB custom) with the SYSBIOS tree."
+            echo "- Optional ext2 \`persistence\` partition (30% of the remaining space)."
+            echo "- The Windows system/boot disk can never be selected or written."
+            echo
+            echo "## Espanol"
+            echo
+            printf "$table_es"
+            echo
+            echo "- Graba el area ISO/EFI en un disco USB y regenera una particion FAT32"
+            echo "  \`MSXMEDIA\` (1.024 MiB por defecto, 128-32.768 MiB personalizado) con el"
+            echo "  arbol SYSBIOS."
+            echo "- Particion ext2 \`persistence\` opcional (30% del espacio restante)."
+            echo "- El disco de sistema/arranque de Windows nunca se puede seleccionar ni escribir."
+            echo
+            echo "## Sources"
+            echo
+            grep -h 'image repo\|image tag\|image sha256' BUILD-INFO-*.txt | sed 's/  */ /g' || true
+            echo
+            echo "Full details: \`BUILD-INFO-amd64.txt\` and \`BUILD-INFO-x86.txt\`."
+          } > notes.md
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          args=(--repo "$GITHUB_REPOSITORY" --title "MSXCore WinStaller $TAG" --notes-file dist/notes.md)
+          if [ "${{ github.event_name }}" != "push" ]; then
+            args+=(--draft)
+          fi
+          gh release create "$TAG" \
+            dist/MSXCore-WinStaller-*.exe \
+            dist/MSXCore-WinStaller-*.exe.sha256 \
+            dist/BUILD-INFO-*.txt \
+            "${args[@]}"

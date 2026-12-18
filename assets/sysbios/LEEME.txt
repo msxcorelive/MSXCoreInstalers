@@ -1,0 +1,33 @@
+Maquinas MSX alternativas (BIOS/ROMs)
+=====================================
+
+Esta carpeta permite cargar maquinas MSX definidas por el usuario (por
+ejemplo, maquinas con BIOS/ROMs libres o ROMs de tu propia coleccion) desde
+el menu de openMSX.
+
+Estructura:
+  machines/     ficheros XML de definicion de maquina de openMSX (*.xml)
+  systemroms/   ROMs que usan esas maquinas (openMSX las busca por SHA-1)
+
+Ejemplo incluido: RainBIOS MSX1
+  machines/RainBIOS_MSX1.xml      definicion de la maquina (firmware libre)
+  systemroms/rainbios_msx1.rom    ROM principal de RainBIOS MSX1 (32 KiB)
+  RainBIOS-LICENSES.txt           licencia y avisos de terceros
+  https://github.com/salvogendut/rainbios
+
+Ya esta configurada: al arrancar aparece en F8 -> More machines... marcada
+como [MSXMEDIA]. Puedes sustituirla o borrarla y anadir tus propias maquinas
+siguiendo estos pasos:
+
+1. Copia el XML de la maquina (por ejemplo MiMSX.xml) en machines/.
+   Si el XML usa rutas relativas (por ejemplo <filename>MiMSX/rom.rom</filename>),
+   copia tambien esa subcarpeta dentro de machines/.
+2. Copia los ficheros ROM en systemroms/ (se permiten subcarpetas; openMSX
+   los localiza por el SHA-1 indicado en el XML).
+3. Reinicia openMSX o el equipo. La maquina anadida aparece en el menu F8:
+   F8 -> More machines... (tambien en F8 -> General Menu -> Hardware... ->
+   Change Machine... y en la barra de menu superior).
+
+Las maquinas integradas en MSXCore Live (MSX2 C-BIOS y MSX1 zerobas) ya
+incluyen sus ROMs libres en el sistema; no hace falta anadir nada aqui para
+ellas.

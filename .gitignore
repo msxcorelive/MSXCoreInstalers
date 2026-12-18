@@ -1,0 +1,5 @@
+# Build outputs (the installers are published as CI artifacts / Release assets)
+WinStaller/build/
+WinStaller/dist/
+*.exe
+*.pdb

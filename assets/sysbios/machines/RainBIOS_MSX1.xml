@@ -1,0 +1,77 @@
+<?xml version="1.0" ?>
+<!--
+  Ejemplo de maquina adicional para MSXMEDIA/SYSBIOS (openMSX).
+  RainBIOS MSX1 (https://github.com/salvogendut/rainbios), firmware libre
+  BSD-3-Clause. XML basado en tests/openmsx/RainBIOS_MSX1.xml.in del proyecto
+  RainBIOS (BSD-2-Clause, adaptado de C-BIOS 0.29a). La ROM se localiza por su
+  SHA-1 en SYSBIOS/systemroms (rainbios_msx1.rom).
+-->
+<!DOCTYPE msxconfig SYSTEM 'msxconfig2.dtd'>
+<msxconfig>
+
+  <info>
+    <manufacturer>RainBIOS</manufacturer>
+    <code>MSX1</code>
+    <release_year>2026</release_year>
+    <description>RainBIOS MSX1 free firmware with 64kB RAM, TMS9918A VDP and embedded BASIC.</description>
+    <type>MSX</type>
+  </info>
+
+  <CassettePort/>
+
+  <devices>
+
+    <primary slot="0">
+      <ROM id="RainBIOS Main ROM">
+        <mem base="0x0000" size="0x8000"/>
+        <rom>
+          <sha1>e6ce5ab6292315163b3e64452733eab4e4e9e89b</sha1>
+          <filename>rainbios_msx1.rom</filename>
+        </rom>
+      </ROM>
+    </primary>
+
+    <primary external="true" slot="1"/>
+    <primary external="true" slot="2"/>
+
+    <primary slot="3">
+      <RAM id="Main RAM">
+        <mem base="0x0000" size="0x10000"/>
+      </RAM>
+    </primary>
+
+    <PPI id="ppi">
+      <io base="0xA8" num="4"/>
+      <sound>
+        <volume>16000</volume>
+      </sound>
+      <key_ghosting>false</key_ghosting>
+      <keyboard_type>int</keyboard_type>
+      <has_keypad>false</has_keypad>
+      <code_kana_locks>false</code_kana_locks>
+      <graph_locks>false</graph_locks>
+    </PPI>
+
+    <VDP id="VDP">
+      <io base="0x98" num="2" type="O"/>
+      <io base="0x98" num="2" type="I"/>
+      <version>TMS9918A</version>
+      <vram>16</vram>
+    </VDP>
+
+    <PSG id="PSG">
+      <type>YM2149</type>
+      <io base="0xA0" num="2" type="O"/>
+      <io base="0xA2" num="1" type="I"/>
+      <sound>
+        <volume>21000</volume>
+      </sound>
+    </PSG>
+
+    <PrinterPort id="Printer Port">
+      <io base="0x90" num="2"/>
+    </PrinterPort>
+
+  </devices>
+
+</msxconfig>
