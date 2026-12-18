@@ -11,7 +11,7 @@ Español: [README.es.md](README.es.md)
 | Executable | Embedded firmware | Size | SHA-256 sidecar |
 |---|---|---:|---|
 | `MSXCore-WinStaller-amd64.exe` | `msxcore-live-amd64.img` (MSXCore) | 633,537,600 B | yes |
-| `MSXCore-WinStaller-x86.exe` | `msxcore-live-x86.img` (MSXCore_x86) | 636,683,328 B | yes |
+| `MSXCore-WinStaller-x86.exe` | `msxcore-live-x86.img` (MSXCore_x86) | 532,874,304 B | yes |
 
 Both are 64-bit Windows applications (`requireAdministrator`). The `amd64`/`x86` suffix
 identifies the MSXCore firmware that the installer writes to the USB drive, not the
@@ -52,8 +52,10 @@ Workflow: `.github/workflows/build-winstaller.yml`
    64-byte footer, verifies the footer and embedded slice, runs the FAT32/ext2 self-tests,
    optionally writes to a temporary 4 GiB VHD and verifies `MSXMEDIA` + `persistence`, and
    uploads `MSXCore-WinStaller-<arch>.exe`, its `.sha256` and `BUILD-INFO-<arch>.txt`.
-3. **release** (optional) downloads both artifacts and creates a GitHub Release with
-   bilingual notes. Manual runs create a **draft**; a `winstaller-v*` tag publishes it.
+3. **release** (when publishing) downloads the artifacts and creates the GitHub Release(s)
+   with bilingual notes. Manual runs create a **draft**; a `winstaller-v*` tag publishes one
+   combined Release; the daily schedule publishes one Release per architecture tagged
+   `winstaller-<arch>-<image_tag>`.
 
 ### Triggers
 
@@ -63,6 +65,20 @@ Workflow: `.github/workflows/build-winstaller.yml`
   - `run_vhd_test`: run the VHD write test (default `true`).
   - `publish`: create a draft Release with the executables (default `false`).
 - Push of a `winstaller-v*` tag: builds both architectures and publishes the Release.
+- `schedule` (daily at 03:00 UTC): reads the latest official release of `MSXCore` and
+  `MSXCore_x86` and builds only the architectures whose per-architecture Release
+  `winstaller-amd64-<image_tag>` / `winstaller-x86-<image_tag>` does not exist yet. If
+  both already exist, no build is run. The VHD test runs by default.
+
+### Daily synchronization with the image repositories
+
+`msxcorelive/MSXCore` and `msxcorelive/MSXCore_x86` each have a
+`.github/workflows/sync-winstaller.yml` workflow that runs daily at 05:00 UTC (and can be
+started manually). It reads the published Releases of this repository and copies
+`MSXCore-WinStaller-<arch>.exe`, its `.sha256` and `BUILD-INFO-<arch>.txt` to the release of
+the matching image tag (`live-*`) in its own repository, **only when the asset does not
+already exist there**. It uses each repository's own `GITHUB_TOKEN` (public repository
+reads plus writes in the same repository), so no PAT or GitHub App is required.
 
 ### Running it
 

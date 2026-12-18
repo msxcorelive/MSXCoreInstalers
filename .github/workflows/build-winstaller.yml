@@ -12,6 +12,9 @@ name: Build WinStaller
 # Triggers:
 #   - workflow_dispatch: manual build; optional draft Release.
 #   - push of a winstaller-v* tag: build and publish the Release.
+#   - schedule (daily, 03:00 UTC): check the latest official image releases and
+#     build only the architectures whose per-architecture Release
+#     winstaller-<arch>-<image_tag> does not exist yet.
 
 on:
   workflow_dispatch:
@@ -40,6 +43,8 @@ on:
   push:
     tags:
       - "winstaller-v*"
+  schedule:
+    - cron: '0 3 * * *'
 
 permissions:
   contents: read
@@ -55,6 +60,7 @@ jobs:
     timeout-minutes: 10
     outputs:
       matrix: ${{ steps.resolve.outputs.matrix }}
+      has_build: ${{ steps.resolve.outputs.has_build }}
       summary: ${{ steps.resolve.outputs.summary }}
     steps:
       - name: Resolve image release tags
@@ -64,6 +70,7 @@ jobs:
           REQUESTED_ARCH: ${{ inputs.arch || 'both' }}
           TAG_AMD64: ${{ inputs.image_tag_amd64 }}
           TAG_X86: ${{ inputs.image_tag_x86 }}
+          IS_SCHEDULE: ${{ github.event_name == 'schedule' }}
         run: |
           set -euo pipefail
           entries=()
@@ -72,6 +79,13 @@ jobs:
             arch="$1"; repo="$2"; image="$3"; tag="$4"
             if [ -z "$tag" ]; then
               tag=$(gh release view --repo "$repo" --json tagName --jq .tagName)
+            fi
+            if [ "$IS_SCHEDULE" = "true" ]; then
+              rel="winstaller-${arch}-${tag}"
+              if gh release view "$rel" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+                summary="${summary}${arch}: ${repo}@${tag} -> ${rel} already exists, skipped"$'\n'
+                return
+              fi
             fi
             entries+=("{\"arch\":\"$arch\",\"repo\":\"$repo\",\"image\":\"$image\",\"tag\":\"$tag\"}")
             summary="${summary}${arch}: ${repo}@${tag} (${image})"$'\n'
@@ -82,18 +96,30 @@ jobs:
             *)     add amd64 msxcorelive/MSXCore msxcore-live-amd64.img "$TAG_AMD64"
                    add x86   msxcorelive/MSXCore_x86 msxcore-live-x86.img "$TAG_X86" ;;
           esac
-          matrix="{\"include\":[$(IFS=,; echo "${entries[*]}")]}"
+          if [ "${#entries[@]}" -gt 0 ]; then
+            matrix="{\"include\":[$(IFS=,; echo "${entries[*]}")]}"
+            has_build=true
+          else
+            matrix='{"include":[{"arch":"none","repo":"","image":"","tag":""}]}'
+            has_build=false
+          fi
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+          echo "has_build=$has_build" >> "$GITHUB_OUTPUT"
           {
             echo "summary<<SUMMARY_EOF"
             printf '%s' "$summary"
             echo "SUMMARY_EOF"
           } >> "$GITHUB_OUTPUT"
+          {
+            echo "### Image selection"
+            printf '%s\n' "$summary"
+          } >> "$GITHUB_STEP_SUMMARY"
           printf '%s' "$summary"
 
   build:
     name: Build ${{ matrix.arch }}
     needs: select
+    if: ${{ needs.select.outputs.has_build == 'true' }}
     runs-on: windows-latest
     timeout-minutes: 60
     strategy:
@@ -235,7 +261,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "--selftest-ext2 failed ($LASTEXITCODE)" }
 
       - name: VHD write test (${{ matrix.arch }})
-        if: ${{ inputs.run_vhd_test }}
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.run_vhd_test }}
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
@@ -350,7 +376,7 @@ jobs:
   release:
     name: Publish release
     needs: [select, build]
-    if: ${{ github.event_name == 'push' || inputs.publish }}
+    if: ${{ !cancelled() && needs.select.result == 'success' && needs.build.result == 'success' && (github.event_name == 'push' || github.event_name == 'schedule' || inputs.publish) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -363,68 +389,122 @@ jobs:
           merge-multiple: true
 
       - name: Compose release notes
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
+          shopt -s nullglob
           cd dist
-          tag="${{ github.ref_name }}"
-          if [ "${{ github.event_name }}" != "push" ]; then
-            tag="winstaller-$(date -u +%Y%m%d-%H%M)"
+          : > plan.tsv
+
+          notes_for() {
+            local out="$1"; shift
+            local table_en='| Executable | Size (bytes) | SHA-256 |\n|---|---:|---|\n'
+            local table_es='| Ejecutable | Tamano (bytes) | SHA-256 |\n|---|---:|---|\n'
+            local f size hash
+            for f in "$@"; do
+              case "$f" in *.exe) ;; *) continue ;; esac
+              size=$(stat -c %s "$f")
+              hash=$(awk '{print $1}' "$f.sha256")
+              table_en="${table_en}| \`$f\` | $size | \`$hash\` |\n"
+              table_es="${table_es}| \`$f\` | $size | \`$hash\` |\n"
+            done
+            {
+              echo "# MSXCore WinStaller"
+              echo
+              echo "Built from the official MSXCore Live images listed below. Run the executable"
+              echo "that matches your edition: \`-amd64\` for MSXCore Live amd64, \`-x86\` for"
+              echo "MSXCore Live x86. Both are 64-bit Windows applications (UAC required)."
+              echo
+              echo "## English"
+              echo
+              printf "$table_en"
+              echo
+              echo "- Writes the ISO/EFI area to a USB drive and rebuilds a fresh FAT32 \`MSXMEDIA\`"
+              echo "  partition (1,024 MiB by default, 128-32,768 MiB custom) with the SYSBIOS tree."
+              echo "- Optional ext2 \`persistence\` partition (30% of the remaining space)."
+              echo "- The Windows system/boot disk can never be selected or written."
+              echo
+              echo "## Espanol"
+              echo
+              printf "$table_es"
+              echo
+              echo "- Graba el area ISO/EFI en un disco USB y regenera una particion FAT32"
+              echo "  \`MSXMEDIA\` (1.024 MiB por defecto, 128-32.768 MiB personalizado) con el"
+              echo "  arbol SYSBIOS."
+              echo "- Particion ext2 \`persistence\` opcional (30% del espacio restante)."
+              echo "- El disco de sistema/arranque de Windows nunca se puede seleccionar ni escribir."
+              echo
+              echo "## Sources"
+              echo
+              local bi
+              for bi in "$@"; do
+                case "$bi" in
+                  BUILD-INFO-*.txt) grep -h 'image repo\|image tag\|image sha256' "$bi" | sed 's/  */ /g' || true ;;
+                esac
+              done
+              echo
+              echo "## Full details / Detalles completos"
+              for bi in "$@"; do
+                case "$bi" in
+                  BUILD-INFO-*.txt)
+                    echo
+                    echo "### $bi"
+                    echo '```'
+                    cat "$bi"
+                    echo '```'
+                    ;;
+                esac
+              done
+            } > "$out"
+          }
+
+          if [ "${{ github.event_name }}" = "schedule" ]; then
+            for arch in amd64 x86; do
+              exe="MSXCore-WinStaller-$arch.exe"
+              info="BUILD-INFO-$arch.txt"
+              [ -f "$exe" ] || continue
+              [ -f "$info" ] || { echo "Missing $info for $exe" >&2; exit 1; }
+              img_tag=$(awk -F ':' '/^image tag[[:space:]]*:/{ v=$2; gsub(/^[[:space:]]+|[[:space:]]+$/,"",v); print v }' "$info")
+              [ -n "$img_tag" ] || { echo "Could not read image tag from $info" >&2; exit 1; }
+              rel_tag="winstaller-$arch-$img_tag"
+              if gh release view "$rel_tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+                echo "Release $rel_tag already exists; skipping $arch"
+                continue
+              fi
+              notes_for "notes-$arch.md" "$exe" "$exe.sha256" "$info"
+              printf '%s\t%s\t%s\t%s\n' "$rel_tag" "notes-$arch.md" "false" "$exe $exe.sha256 $info" >> plan.tsv
+            done
+          else
+            tag="${{ github.ref_name }}"
+            draft=false
+            if [ "${{ github.event_name }}" != "push" ]; then
+              tag="winstaller-$(date -u +%Y%m%d-%H%M)"
+              draft=true
+            fi
+            assets=(MSXCore-WinStaller-*.exe MSXCore-WinStaller-*.exe.sha256 BUILD-INFO-*.txt)
+            if [ "${#assets[@]}" -eq 0 ]; then echo "No build assets found" >&2; exit 1; fi
+            notes_for notes.md "${assets[@]}"
+            printf '%s\t%s\t%s\t%s\n' "$tag" "notes.md" "$draft" "${assets[*]}" >> plan.tsv
           fi
-          echo "TAG=$tag" >> "$GITHUB_ENV"
-
-          table_en="| Executable | Size (bytes) | SHA-256 |\n|---|---:|---|\n"
-          table_es="| Ejecutable | Tamano (bytes) | SHA-256 |\n|---|---:|---|\n"
-          for f in MSXCore-WinStaller-*.exe; do
-            size=$(stat -c %s "$f")
-            hash=$(awk '{print $1}' "$f.sha256")
-            table_en="${table_en}| \`$f\` | $size | \`$hash\` |\n"
-            table_es="${table_es}| \`$f\` | $size | \`$hash\` |\n"
-          done
-
-          {
-            echo "# MSXCore WinStaller"
-            echo
-            echo "Built from the official MSXCore Live images listed below. Run the executable"
-            echo "that matches your edition: \`-amd64\` for MSXCore Live amd64, \`-x86\` for"
-            echo "MSXCore Live x86. Both are 64-bit Windows applications (UAC required)."
-            echo
-            echo "## English"
-            echo
-            printf "$table_en"
-            echo
-            echo "- Writes the ISO/EFI area to a USB drive and rebuilds a fresh FAT32 \`MSXMEDIA\`"
-            echo "  partition (1,024 MiB by default, 128-32,768 MiB custom) with the SYSBIOS tree."
-            echo "- Optional ext2 \`persistence\` partition (30% of the remaining space)."
-            echo "- The Windows system/boot disk can never be selected or written."
-            echo
-            echo "## Espanol"
-            echo
-            printf "$table_es"
-            echo
-            echo "- Graba el area ISO/EFI en un disco USB y regenera una particion FAT32"
-            echo "  \`MSXMEDIA\` (1.024 MiB por defecto, 128-32.768 MiB personalizado) con el"
-            echo "  arbol SYSBIOS."
-            echo "- Particion ext2 \`persistence\` opcional (30% del espacio restante)."
-            echo "- El disco de sistema/arranque de Windows nunca se puede seleccionar ni escribir."
-            echo
-            echo "## Sources"
-            echo
-            grep -h 'image repo\|image tag\|image sha256' BUILD-INFO-*.txt | sed 's/  */ /g' || true
-            echo
-            echo "Full details: \`BUILD-INFO-amd64.txt\` and \`BUILD-INFO-x86.txt\`."
-          } > notes.md
+          cat plan.tsv
 
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          args=(--repo "$GITHUB_REPOSITORY" --title "MSXCore WinStaller $TAG" --notes-file dist/notes.md)
-          if [ "${{ github.event_name }}" != "push" ]; then
-            args+=(--draft)
-          fi
-          gh release create "$TAG" \
-            dist/MSXCore-WinStaller-*.exe \
-            dist/MSXCore-WinStaller-*.exe.sha256 \
-            dist/BUILD-INFO-*.txt \
-            "${args[@]}"
+          cd dist
+          while IFS=$'\t' read -r rel_tag notes_file draft files; do
+            [ -n "$rel_tag" ] || continue
+            if gh release view "$rel_tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+              echo "Release $rel_tag already exists; skipping"
+              continue
+            fi
+            read -r -a asset_list <<< "$files"
+            args=(--repo "$GITHUB_REPOSITORY" --title "MSXCore WinStaller $rel_tag" --notes-file "$notes_file")
+            if [ "$draft" = "true" ]; then
+              args+=(--draft)
+            fi
+            gh release create "$rel_tag" "${asset_list[@]}" "${args[@]}"
+          done < plan.tsv

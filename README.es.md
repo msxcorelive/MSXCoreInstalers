@@ -12,7 +12,7 @@ English: [README.md](README.md)
 | Ejecutable | Firmware embebido | Tamaño | Sidecar SHA-256 |
 |---|---|---:|---|
 | `MSXCore-WinStaller-amd64.exe` | `msxcore-live-amd64.img` (MSXCore) | 633.537.600 B | sí |
-| `MSXCore-WinStaller-x86.exe` | `msxcore-live-x86.img` (MSXCore_x86) | 636.683.328 B | sí |
+| `MSXCore-WinStaller-x86.exe` | `msxcore-live-x86.img` (MSXCore_x86) | 532.874.304 B | sí |
 
 Ambos son aplicaciones Windows de 64 bits (`requireAdministrator`). El sufijo `amd64`/`x86`
 identifica el firmware de MSXCore que el instalador graba en el disco USB, no la
@@ -53,9 +53,10 @@ Workflow: `.github/workflows/build-winstaller.yml`
    verifica el footer y el tramo embebido, ejecuta los autotests FAT32/ext2, opcionalmente
    escribe en un VHD temporal de 4 GiB y verifica `MSXMEDIA` + `persistence`, y sube
    `MSXCore-WinStaller-<arch>.exe`, su `.sha256` y `BUILD-INFO-<arch>.txt`.
-3. **release** (opcional) descarga ambos artifacts y crea un Release de GitHub con notas
-   bilingües. Las ejecuciones manuales crean un **borrador**; un tag `winstaller-v*` lo
-   publica.
+3. **release** (cuando se publica) descarga los artifacts y crea el/los Release(s) de
+   GitHub con notas bilingües. Las ejecuciones manuales crean un **borrador**; un tag
+   `winstaller-v*` publica un Release combinado; el cron diario publica un Release por
+   arquitectura con tag `winstaller-<arch>-<image_tag>`.
 
 ### Disparadores
 
@@ -65,6 +66,20 @@ Workflow: `.github/workflows/build-winstaller.yml`
   - `run_vhd_test`: ejecuta la prueba de escritura en VHD (por defecto `true`).
   - `publish`: crea un Release en borrador con los ejecutables (por defecto `false`).
 - Push de un tag `winstaller-v*`: compila ambas arquitecturas y publica el Release.
+- `schedule` (diario a las 03:00 UTC): lee el último release oficial de `MSXCore` y
+  `MSXCore_x86` y compila solo las arquitecturas cuyo Release por arquitectura
+  `winstaller-amd64-<image_tag>` / `winstaller-x86-<image_tag>` no exista todavía. Si
+  ambos ya existen, no se compila nada. La prueba de VHD se ejecuta por defecto.
+
+### Sincronización diaria con los repositorios de imágenes
+
+`msxcorelive/MSXCore` y `msxcorelive/MSXCore_x86` tienen cada uno un workflow
+`.github/workflows/sync-winstaller.yml` que se ejecuta a diario a las 05:00 UTC (y puede
+lanzarse a mano). Lee los Releases publicados de este repositorio y copia
+`MSXCore-WinStaller-<arch>.exe`, su `.sha256` y `BUILD-INFO-<arch>.txt` al release del
+mismo tag de imagen (`live-*`) en su propio repositorio, **solo si el asset no existe ya
+allí**. Usa el `GITHUB_TOKEN` propio de cada repositorio (lecturas de repositorios
+públicos y escrituras en el mismo repositorio), así que no hace falta PAT ni GitHub App.
 
 ### Ejecutarlo
 
