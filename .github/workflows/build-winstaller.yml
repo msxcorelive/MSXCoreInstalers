@@ -97,7 +97,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 60
     strategy:
-      fail-fast: true
+      fail-fast: false
       matrix: ${{ fromJson(needs.select.outputs.matrix) }}
     env:
       WORK: C:\winstaller
@@ -174,7 +174,7 @@ jobs:
             $footer = New-Object byte[] 64
             $fs.Position = $len - 64
             if ($fs.Read($footer, 0, 64) -ne 64) { throw 'Could not read footer' }
-            $magic = [System.Text.Encoding]::ASCII.GetString($footer, 0, 13)
+            $magic = [System.Text.Encoding]::ASCII.GetString($footer, 0, 14)
             if ($magic -ne 'MSXCORE-IMG-V1') { throw "Bad footer magic: '$magic'" }
             $offset = [BitConverter]::ToInt64($footer, 16)
             $size = [BitConverter]::ToInt64($footer, 24)
