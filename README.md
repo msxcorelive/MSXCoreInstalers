@@ -98,7 +98,8 @@ Workflow: `.github/workflows/build-linuxstaller.yml`
    footer and embedded slice, runs the CLI smoke tests (`--version`, `--selftest-fat32`,
    `--selftest-ext2`), optionally writes the complete layout to a temporary 2 GiB loop
    device and verifies `MSXMEDIA` + `persistence` with `fsck.vfat`/`e2fsck`, and uploads
-   `MSXCore-LinuxStaller-<arch>.AppImage`, its `.sha256` and `BUILD-INFO-<arch>.txt`.
+   `MSXCore-LinuxStaller-<arch>.AppImage`, its `.sha256` and
+   `BUILD-INFO-linuxstaller-<arch>.txt`.
 3. **release** (when publishing) downloads the artifacts and creates the GitHub Release(s)
    with bilingual notes. Manual runs create a **draft**; a `linuxstaller-v*` tag publishes
    one combined Release; the daily schedule publishes one Release per architecture tagged
@@ -121,13 +122,21 @@ Workflow: `.github/workflows/build-linuxstaller.yml`
 
 ### Daily synchronization with the image repositories
 
-`msxcorelive/MSXCore` and `msxcorelive/MSXCore_x86` each have a
-`.github/workflows/sync-winstaller.yml` workflow that runs daily at 05:00 UTC (and can be
-started manually). It reads the published Releases of this repository and copies
-`MSXCore-WinStaller-<arch>.exe`, its `.sha256` and `BUILD-INFO-<arch>.txt` to the release of
-the matching image tag (`live-*`) in its own repository, **only when the asset does not
-already exist there**. It uses each repository's own `GITHUB_TOKEN`, so no PAT or GitHub App
-is required. LinuxStaller Releases are currently published in this repository only.
+`msxcorelive/MSXCore` and `msxcorelive/MSXCore_x86` each have two synchronization
+workflows that read the published Releases of this repository and copy the installer assets
+into the `live-*` Release of the matching image tag in their own repository, **only when
+the asset does not already exist there**:
+
+- `.github/workflows/sync-winstaller.yml` runs daily at 05:00 UTC and copies
+  `MSXCore-WinStaller-<arch>.exe`, its `.sha256` and `BUILD-INFO-<arch>.txt`.
+- `.github/workflows/sync-linuxstaller.yml` runs daily at 05:15 UTC and copies
+  `MSXCore-LinuxStaller-<arch>.AppImage`, its `.AppImage.sha256` and
+  `BUILD-INFO-linuxstaller-<arch>.txt`.
+
+The LinuxStaller build info uses the `BUILD-INFO-linuxstaller-` prefix so it does not
+collide with the WinStaller `BUILD-INFO-<arch>.txt` in the same image release. Both
+workflows use each repository's own `GITHUB_TOKEN`, so no PAT or GitHub App is required,
+and both can also be started manually from the Actions tab.
 
 ### Running it
 

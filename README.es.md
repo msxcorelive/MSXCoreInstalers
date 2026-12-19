@@ -102,7 +102,7 @@ Workflow: `.github/workflows/build-linuxstaller.yml`
    los smoke tests de CLI (`--version`, `--selftest-fat32`, `--selftest-ext2`), opcionalmente
    escribe la maquetación completa en un loop device temporal de 2 GiB y verifica `MSXMEDIA` +
    `persistence` con `fsck.vfat`/`e2fsck`, y sube `MSXCore-LinuxStaller-<arch>.AppImage`, su
-   `.sha256` y `BUILD-INFO-<arch>.txt`.
+   `.sha256` y `BUILD-INFO-linuxstaller-<arch>.txt`.
 3. **release** (cuando se publica) descarga los artifacts y crea el/los Release(s) de GitHub
    con notas bilingües. Las ejecuciones manuales crean un **borrador**; un tag
    `linuxstaller-v*` publica un Release combinado; el cron diario publica un Release por
@@ -125,13 +125,21 @@ Workflow: `.github/workflows/build-linuxstaller.yml`
 
 ### Sincronización diaria con los repositorios de imágenes
 
-`msxcorelive/MSXCore` y `msxcorelive/MSXCore_x86` tienen cada uno un workflow
-`.github/workflows/sync-winstaller.yml` que se ejecuta a diario a las 05:00 UTC (y puede
-lanzarse a mano). Lee los Releases publicados de este repositorio y copia
-`MSXCore-WinStaller-<arch>.exe`, su `.sha256` y `BUILD-INFO-<arch>.txt` al release del mismo
-tag de imagen (`live-*`) en su propio repositorio, **solo si el asset no existe ya allí**.
-Usa el `GITHUB_TOKEN` propio de cada repositorio, así que no hace falta PAT ni GitHub App. Los
-Releases de LinuxStaller se publican por ahora solo en este repositorio.
+`msxcorelive/MSXCore` y `msxcorelive/MSXCore_x86` tienen cada uno dos workflows de
+sincronizacion que leen los Releases publicados de este repositorio y copian los assets de
+los instaladores al Release del mismo tag de imagen (`live-*`) en su propio repositorio,
+**solo si el asset no existe ya alli**:
+
+- `.github/workflows/sync-winstaller.yml` se ejecuta a diario a las 05:00 UTC y copia
+  `MSXCore-WinStaller-<arch>.exe`, su `.sha256` y `BUILD-INFO-<arch>.txt`.
+- `.github/workflows/sync-linuxstaller.yml` se ejecuta a diario a las 05:15 UTC y copia
+  `MSXCore-LinuxStaller-<arch>.AppImage`, su `.AppImage.sha256` y
+  `BUILD-INFO-linuxstaller-<arch>.txt`.
+
+La info de build de LinuxStaller usa el prefijo `BUILD-INFO-linuxstaller-` para no chocar
+con `BUILD-INFO-<arch>.txt` de WinStaller en el mismo release de imagen. Ambos workflows
+usan el `GITHUB_TOKEN` propio de cada repositorio, asi que no hace falta PAT ni GitHub App,
+y tambien se pueden lanzar a mano desde la pestana Actions.
 
 ### Ejecutarlo
 

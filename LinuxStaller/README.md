@@ -231,5 +231,9 @@ assets/licenses/                   shared RainBIOS license embedded into MSXMEDI
   physical USB write.
 - Integrated in the MSXCoreInstalers repository with the GitHub Actions workflow
   `.github/workflows/build-linuxstaller.yml` (manual dispatch, `linuxstaller-v*` tags and
-  daily per-architecture scheduled builds/releases). See [README.es.md](README.es.md) for
-  the Spanish documentation.
+  daily per-architecture scheduled builds/releases), the same creation and release logic
+  used by WinStaller. Each build records its source image in
+  `BUILD-INFO-linuxstaller-<arch>.txt`; the `msxcorelive/MSXCore` and
+  `msxcorelive/MSXCore_x86` repositories sync the AppImage, its `.sha256` and that build info
+  into the matching `live-*` Releases with `.github/workflows/sync-linuxstaller.yml`, just
+  like WinStaller. See [README.es.md](README.es.md) for the Spanish documentation.

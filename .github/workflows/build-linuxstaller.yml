@@ -7,7 +7,7 @@ name: Build LinuxStaller
 # Outputs (per invocation):
 #   MSXCore-LinuxStaller-amd64.AppImage  + .AppImage.sha256
 #   MSXCore-LinuxStaller-x86.AppImage    + .AppImage.sha256
-#   BUILD-INFO-amd64.txt / BUILD-INFO-x86.txt
+#   BUILD-INFO-linuxstaller-amd64.txt / BUILD-INFO-linuxstaller-x86.txt
 #
 # Triggers:
 #   - workflow_dispatch: manual build; optional draft Release.
@@ -126,7 +126,7 @@ jobs:
       fail-fast: false
       matrix: ${{ fromJson(needs.select.outputs.matrix) }}
     env:
-      WORK: ${{ runner.temp }}/linuxstaller
+      WORK: /tmp/linuxstaller
       ARCH: ${{ matrix.arch }}
       IMAGE_REPO: ${{ matrix.repo }}
       IMAGE_TAG: ${{ matrix.tag }}
@@ -296,7 +296,7 @@ jobs:
           set -euo pipefail
           APP="$PWD/LinuxStaller/dist/MSXCore-LinuxStaller-$ARCH.AppImage"
           IMG="$WORK/$IMAGE_FILE"
-          info="LinuxStaller/dist/BUILD-INFO-$ARCH.txt"
+          info="LinuxStaller/dist/BUILD-INFO-linuxstaller-$ARCH.txt"
           {
             echo "MSXCore LinuxStaller build"
             echo "=========================="
@@ -327,7 +327,7 @@ jobs:
           path: |
             LinuxStaller/dist/MSXCore-LinuxStaller-${{ matrix.arch }}.AppImage
             LinuxStaller/dist/MSXCore-LinuxStaller-${{ matrix.arch }}.AppImage.sha256
-            LinuxStaller/dist/BUILD-INFO-${{ matrix.arch }}.txt
+            LinuxStaller/dist/BUILD-INFO-linuxstaller-${{ matrix.arch }}.txt
 
   release:
     name: Publish release
@@ -401,14 +401,14 @@ jobs:
               local bi
               for bi in "$@"; do
                 case "$bi" in
-                  BUILD-INFO-*.txt) grep -h 'image repo\|image tag\|image sha256' "$bi" | sed 's/  */ /g' || true ;;
+                  BUILD-INFO-linuxstaller-*.txt) grep -h 'image repo\|image tag\|image sha256' "$bi" | sed 's/  */ /g' || true ;;
                 esac
               done
               echo
               echo "## Full details / Detalles completos"
               for bi in "$@"; do
                 case "$bi" in
-                  BUILD-INFO-*.txt)
+                  BUILD-INFO-linuxstaller-*.txt)
                     echo
                     echo "### $bi"
                     echo '```'
@@ -423,7 +423,7 @@ jobs:
           if [ "${{ github.event_name }}" = "schedule" ]; then
             for arch in amd64 x86; do
               app="MSXCore-LinuxStaller-$arch.AppImage"
-              info="BUILD-INFO-$arch.txt"
+              info="BUILD-INFO-linuxstaller-$arch.txt"
               [ -f "$app" ] || continue
               [ -f "$info" ] || { echo "Missing $info for $app" >&2; exit 1; }
               img_tag=$(awk -F ':' '/^image tag[[:space:]]*:/{ v=$2; gsub(/^[[:space:]]+|[[:space:]]+$/,"",v); print v }' "$info")
@@ -443,7 +443,7 @@ jobs:
               tag="linuxstaller-$(date -u +%Y%m%d-%H%M)"
               draft=true
             fi
-            assets=(MSXCore-LinuxStaller-*.AppImage MSXCore-LinuxStaller-*.AppImage.sha256 BUILD-INFO-*.txt)
+            assets=(MSXCore-LinuxStaller-*.AppImage MSXCore-LinuxStaller-*.AppImage.sha256 BUILD-INFO-linuxstaller-*.txt)
             if [ "${#assets[@]}" -eq 0 ]; then echo "No build assets found" >&2; exit 1; fi
             notes_for notes.md "${assets[@]}"
             printf '%s\t%s\t%s\t%s\n' "$tag" "notes.md" "$draft" "${assets[*]}" >> plan.tsv
