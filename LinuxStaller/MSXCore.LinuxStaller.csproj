@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AssemblyName>msxcore-linuxstaller</AssemblyName>
+    <RootNamespace>MSXCore.Staller</RootNamespace>
+    <Version>1.0.0</Version>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <BuiltInComInteropSupport>false</BuiltInComInteropSupport>
+    <ImageArch Condition="'$(ImageArch)' == ''">amd64</ImageArch>
+    <DefineConstants Condition="'$(ImageArch)' == 'x86'">$(DefineConstants);MSX_IMAGE_X86</DefineConstants>
+    <DefineConstants Condition="'$(ImageArch)' == 'amd64'">$(DefineConstants);MSX_IMAGE_AMD64</DefineConstants>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">linux-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <DebugType>none</DebugType>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="11.3.24" />
+    <PackageReference Include="Avalonia.Desktop" Version="11.3.24" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.24" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="11.3.24" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Shared SYSBIOS/license tree lives at the repository root (same scheme as WinStaller). -->
+    <EmbeddedResource Include="assets/LEEME.TXT" LogicalName="LEEME.TXT" />
+    <EmbeddedResource Include="../assets/sysbios/LEEME.txt" LogicalName="SYSBIOS_LEEME.txt" />
+    <EmbeddedResource Include="../assets/sysbios/README.txt" LogicalName="SYSBIOS_README.txt" />
+    <EmbeddedResource Include="../assets/sysbios/machines/RainBIOS_MSX1.xml" LogicalName="RainBIOS_MSX1.xml" />
+    <EmbeddedResource Include="../assets/sysbios/systemroms/rainbios_msx1.rom" LogicalName="rainbios_msx1.rom" />
+    <EmbeddedResource Include="../assets/licenses/RainBIOS-LICENSES.txt" LogicalName="RainBIOS-LICENSES.txt" />
+  </ItemGroup>
+</Project>

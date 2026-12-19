@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=MSXCore LinuxStaller
+Comment=Write MSXCore Live to a USB drive or disk
+Exec=msxcore-linuxstaller
+Icon=msxcore-linuxstaller
+Terminal=false
+Categories=Utility;

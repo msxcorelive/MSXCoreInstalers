@@ -1,5 +1,9 @@
 # Build outputs (the installers are published as CI artifacts / Release assets)
 WinStaller/build/
 WinStaller/dist/
+LinuxStaller/build/
+LinuxStaller/dist/
+LinuxStaller/bin/
+LinuxStaller/obj/
 *.exe
 *.pdb

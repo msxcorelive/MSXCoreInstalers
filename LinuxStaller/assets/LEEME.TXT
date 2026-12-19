@@ -1,0 +1,32 @@
+MSXCore - MSXMEDIA / LEEME.TXT
+==============================
+
+ES - Espanol
+------------
+Carpetas para openMSX:
+  ROM/     ROMs de cartucho (.rom)
+  CAS/     cintas (.cas)
+  DSK/     discos (.dsk)
+  UTILES/  cualquier otro fichero
+  SYSBIOS/ maquinas MSX alternativas (ver SYSBIOS/LEEME.txt)
+
+Otras memorias USB que conectes al sistema aparecen como carpetas
+dentro de msx-media, con el nombre de su etiqueta.
+
+Copia aqui los ficheros desde cualquier sistema operativo (FAT32).
+En el MSX estan en /home/msx/msx-media y se cargan desde el menu Media.
+
+EN - English
+------------
+Folders for openMSX:
+  ROM/     cartridge ROMs (.rom)
+  CAS/     tapes (.cas)
+  DSK/     disks (.dsk)
+  UTILES/  any other file
+  SYSBIOS/ alternative MSX machines (see SYSBIOS/LEEME.txt)
+
+Other USB drives connected to the system appear as folders
+inside msx-media, named after their volume label.
+
+Copy files here from any operating system (FAT32).
+On the MSX they are at /home/msx/msx-media and are loaded from the Media menu.

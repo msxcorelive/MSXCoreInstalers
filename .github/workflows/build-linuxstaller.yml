@@ -1,0 +1,471 @@
+name: Build LinuxStaller
+
+# Builds the official MSXCore LinuxStaller portable AppImages on a GitHub-hosted
+# Ubuntu runner from the official MSXCore Live release images. No local image
+# copy and no preinstalled .NET runtime are required.
+#
+# Outputs (per invocation):
+#   MSXCore-LinuxStaller-amd64.AppImage  + .AppImage.sha256
+#   MSXCore-LinuxStaller-x86.AppImage    + .AppImage.sha256
+#   BUILD-INFO-amd64.txt / BUILD-INFO-x86.txt
+#
+# Triggers:
+#   - workflow_dispatch: manual build; optional draft Release.
+#   - push of a linuxstaller-v* tag: build and publish the Release.
+#   - schedule (daily, 03:30 UTC): check the latest official image releases and
+#     build only the architectures whose per-architecture Release
+#     linuxstaller-<arch>-<image_tag> does not exist yet.
+
+on:
+  workflow_dispatch:
+    inputs:
+      arch:
+        description: "Firmware architecture to build"
+        type: choice
+        options: [both, amd64, x86]
+        default: both
+      image_tag_amd64:
+        description: "amd64 image release tag (empty = latest of MSXCore)"
+        type: string
+        default: ""
+      image_tag_x86:
+        description: "x86 image release tag (empty = latest of MSXCore_x86)"
+        type: string
+        default: ""
+      run_write_test:
+        description: "Run --write-disk against a temporary 2 GiB loop device"
+        type: boolean
+        default: true
+      publish:
+        description: "Upload a draft Release with the AppImages"
+        type: boolean
+        default: false
+  push:
+    tags:
+      - "linuxstaller-v*"
+  schedule:
+    - cron: '30 3 * * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-linuxstaller
+  cancel-in-progress: false
+
+jobs:
+  select:
+    name: Resolve official images
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      matrix: ${{ steps.resolve.outputs.matrix }}
+      has_build: ${{ steps.resolve.outputs.has_build }}
+      summary: ${{ steps.resolve.outputs.summary }}
+    steps:
+      - name: Resolve image release tags
+        id: resolve
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REQUESTED_ARCH: ${{ inputs.arch || 'both' }}
+          TAG_AMD64: ${{ inputs.image_tag_amd64 }}
+          TAG_X86: ${{ inputs.image_tag_x86 }}
+          IS_SCHEDULE: ${{ github.event_name == 'schedule' }}
+        run: |
+          set -euo pipefail
+          entries=()
+          summary=""
+          add() {
+            arch="$1"; repo="$2"; image="$3"; tag="$4"
+            if [ -z "$tag" ]; then
+              tag=$(gh release view --repo "$repo" --json tagName --jq .tagName)
+            fi
+            if [ "$IS_SCHEDULE" = "true" ]; then
+              rel="linuxstaller-${arch}-${tag}"
+              if gh release view "$rel" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+                summary="${summary}${arch}: ${repo}@${tag} -> ${rel} already exists, skipped"$'\n'
+                return
+              fi
+            fi
+            entries+=("{\"arch\":\"$arch\",\"repo\":\"$repo\",\"image\":\"$image\",\"tag\":\"$tag\"}")
+            summary="${summary}${arch}: ${repo}@${tag} (${image})"$'\n'
+          }
+          case "$REQUESTED_ARCH" in
+            amd64) add amd64 msxcorelive/MSXCore msxcore-live-amd64.img "$TAG_AMD64" ;;
+            x86)   add x86   msxcorelive/MSXCore_x86 msxcore-live-x86.img "$TAG_X86" ;;
+            *)     add amd64 msxcorelive/MSXCore msxcore-live-amd64.img "$TAG_AMD64"
+                   add x86   msxcorelive/MSXCore_x86 msxcore-live-x86.img "$TAG_X86" ;;
+          esac
+          if [ "${#entries[@]}" -gt 0 ]; then
+            matrix="{\"include\":[$(IFS=,; echo "${entries[*]}")]}"
+            has_build=true
+          else
+            matrix='{"include":[{"arch":"none","repo":"","image":"","tag":""}]}'
+            has_build=false
+          fi
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+          echo "has_build=$has_build" >> "$GITHUB_OUTPUT"
+          {
+            echo "summary<<SUMMARY_EOF"
+            printf '%s' "$summary"
+            echo "SUMMARY_EOF"
+          } >> "$GITHUB_OUTPUT"
+          {
+            echo "### Image selection"
+            printf '%s\n' "$summary"
+          } >> "$GITHUB_STEP_SUMMARY"
+          printf '%s' "$summary"
+
+  build:
+    name: Build ${{ matrix.arch }}
+    needs: select
+    if: ${{ needs.select.outputs.has_build == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.select.outputs.matrix) }}
+    env:
+      WORK: ${{ runner.temp }}/linuxstaller
+      ARCH: ${{ matrix.arch }}
+      IMAGE_REPO: ${{ matrix.repo }}
+      IMAGE_TAG: ${{ matrix.tag }}
+      IMAGE_FILE: ${{ matrix.image }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Check toolchain
+        run: |
+          dotnet --info | head -20
+          python3 --version
+          curl --version | head -1
+          sha256sum --version | head -1
+          echo "Runner image: $ImageOS $ImageVersion"
+          echo "OS: $(uname -a)"
+
+      - name: Install packaging/verification tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends dosfstools mtools e2fsprogs util-linux squashfs-tools
+
+      - name: Download official image
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$WORK"
+          gh release download "$IMAGE_TAG" --repo "$IMAGE_REPO" \
+            --pattern "$IMAGE_FILE" --pattern "$IMAGE_FILE.sha256" --dir "$WORK"
+          test -f "$WORK/$IMAGE_FILE"
+
+      - name: Verify image checksum
+        run: |
+          set -euo pipefail
+          cd "$WORK"
+          test -f "$IMAGE_FILE.sha256"
+          sha256sum -c "$IMAGE_FILE.sha256"
+          size=$(stat -c %s "$IMAGE_FILE")
+          actual=$(sha256sum "$IMAGE_FILE" | awk '{print $1}')
+          echo "Image OK: $IMAGE_REPO@$IMAGE_TAG  $size bytes  SHA-256 $actual"
+          {
+            echo "### Image $ARCH"
+            echo "- repo: \`$IMAGE_REPO@$IMAGE_TAG\`"
+            echo "- file: \`$IMAGE_FILE\` ($size bytes)"
+            echo "- SHA-256: \`$actual\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Build LinuxStaller (${{ matrix.arch }})
+        run: |
+          set -euo pipefail
+          bash "$PWD/LinuxStaller/build.sh" --arch "$ARCH" \
+            --image-"$ARCH" "$WORK/$IMAGE_FILE"
+
+      - name: Verify AppImage footer and embedded slice
+        run: |
+          set -euo pipefail
+          APP="$PWD/LinuxStaller/dist/MSXCore-LinuxStaller-$ARCH.AppImage"
+          IMG="$WORK/$IMAGE_FILE"
+          OFFSET=$("$APP" --appimage-offset)
+          echo "AppImage squashfs offset: $OFFSET"
+          rm -rf "$WORK/extract-apphost"
+          unsquashfs -o "$OFFSET" -d "$WORK/extract-apphost" "$APP" \
+            "usr/lib/msxcore-linuxstaller/msxcore-linuxstaller" >/dev/null
+          APPHOST="$WORK/extract-apphost/usr/lib/msxcore-linuxstaller/msxcore-linuxstaller"
+          test -f "$APPHOST"
+          python3 - "$APPHOST" "$IMG" <<'PY'
+          import hashlib, os, struct, sys
+          app, img = sys.argv[1], sys.argv[2]
+          size = os.path.getsize(app)
+          if size < 4096:
+              raise SystemExit("Embedded apphost too small: %d bytes" % size)
+          with open(app, "rb") as f:
+              f.seek(size - 64)
+              footer = f.read(64)
+              magic = footer[:14]
+              if magic != b"MSXCORE-IMG-V1":
+                  raise SystemExit("Bad footer magic: %r" % magic)
+              offset, slice_size = struct.unpack_from("<QQ", footer, 16)
+              if offset <= 0 or slice_size <= 0:
+                  raise SystemExit("Invalid footer geometry")
+              if offset + slice_size + 64 != size:
+                  raise SystemExit("Footer geometry mismatch: %d + %d + 64 != %d" % (offset, slice_size, size))
+              digest = hashlib.sha256()
+              f.seek(offset)
+              remaining = slice_size
+              while remaining > 0:
+                  chunk = f.read(min(4 * 1024 * 1024, remaining))
+                  if not chunk:
+                      raise SystemExit("Unexpected end of embedded slice")
+                  digest.update(chunk)
+                  remaining -= len(chunk)
+              slice_hash = digest.hexdigest()
+              footer_hash = footer[32:64].hex()
+              if slice_hash != footer_hash:
+                  raise SystemExit("Slice hash mismatch: %s != %s" % (slice_hash, footer_hash))
+              f.seek(offset)
+              head = f.read(65536)
+              if len(head) != 65536:
+                  raise SystemExit("Could not read slice head")
+          with open(img, "rb") as f:
+              img_head = f.read(65536)
+          if head != img_head:
+              for i, (a, b) in enumerate(zip(head, img_head)):
+                  if a != b:
+                      raise SystemExit("Slice differs from image at byte %d" % i)
+              raise SystemExit("Slice differs from image length")
+          print("AppImage OK: embedded apphost %d bytes (core %d + slice %d + footer 64)" % (size, offset, slice_size))
+          print("Embedded slice SHA-256: " + slice_hash)
+          PY
+          app_size=$(stat -c %s "$APP")
+          app_hash=$(sha256sum "$APP" | awk '{print $1}')
+          echo "AppImage SHA-256: $app_hash"
+          {
+            echo "### AppImage $ARCH"
+            echo "- file: \`$(basename "$APP")\` ($app_size bytes)"
+            echo "- SHA-256: \`$app_hash\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: CLI smoke tests (no elevation required)
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: '1'
+        run: |
+          set -euo pipefail
+          APP="$PWD/LinuxStaller/dist/MSXCore-LinuxStaller-$ARCH.AppImage"
+          version=$("$APP" --version)
+          echo "version: $version"
+          test "$version" = "1.0.0"
+          "$APP" --selftest-fat32 "$WORK/fat32.img" 128
+          fsck.vfat -n "$WORK/fat32.img"
+          "$APP" --selftest-ext2 "$WORK/ext2.img" 64
+          e2fsck -fn "$WORK/ext2.img"
+
+      - name: Loop-device write test (${{ matrix.arch }})
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.run_write_test }}
+        run: |
+          set -euo pipefail
+          APP="$PWD/LinuxStaller/dist/MSXCore-LinuxStaller-$ARCH.AppImage"
+          IMG="$WORK/smoke.img"
+          rm -f "$IMG"
+          truncate -s 2G "$IMG"
+          DEV="$(sudo losetup -P --show -f "$IMG")"
+          cleanup() {
+            sudo umount -R "${DEV}p3" 2>/dev/null || true
+            sudo losetup -d "$DEV" 2>/dev/null || true
+            rm -f "$IMG"
+          }
+          trap cleanup EXIT
+          echo "Loop device: $DEV"
+          sudo -E env APPIMAGE_EXTRACT_AND_RUN=1 MSXSTALLER_INCLUDE_LOOPS=1 PATH="$PATH" \
+            "$APP" --write-disk "$DEV" --allow-internal --msx-mib 128 --persist \
+            --expect-bytes $((2 * 1024 * 1024 * 1024)) --progress-machine --no-mount \
+            | tee "$WORK/write.log"
+          grep -q $'^RESULT\tOK\t' "$WORK/write.log"
+          sudo fsck.vfat -n "${DEV}p3" | tail -2
+          sudo e2fsck -fn "${DEV}p4" | tail -4
+          sudo debugfs -R 'cat /persistence.conf' "${DEV}p4" | grep -q '/ union'
+          echo "Loop write OK: FAT32 MSXMEDIA + ext2 persistence verified"
+
+      - name: Write build info
+        run: |
+          set -euo pipefail
+          APP="$PWD/LinuxStaller/dist/MSXCore-LinuxStaller-$ARCH.AppImage"
+          IMG="$WORK/$IMAGE_FILE"
+          info="LinuxStaller/dist/BUILD-INFO-$ARCH.txt"
+          {
+            echo "MSXCore LinuxStaller build"
+            echo "=========================="
+            echo "arch          : $ARCH"
+            echo "image repo    : $IMAGE_REPO"
+            echo "image tag     : $IMAGE_TAG"
+            echo "image file    : $IMAGE_FILE"
+            echo "image size    : $(stat -c %s "$IMG") bytes"
+            echo "image sha256  : $(sha256sum "$IMG" | awk '{print $1}')"
+            echo "appimage file : $(basename "$APP")"
+            echo "appimage size : $(stat -c %s "$APP") bytes"
+            echo "appimage sha256: $(sha256sum "$APP" | awk '{print $1}')"
+            echo "dotnet version: $(dotnet --version)"
+            echo "source commit : $GITHUB_SHA"
+            echo "workflow run  : $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            echo "runner image  : $ImageOS $ImageVersion"
+            echo "built (UTC)   : $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          } > "$info"
+          cat "$info"
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: linuxstaller-${{ matrix.arch }}
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
+          path: |
+            LinuxStaller/dist/MSXCore-LinuxStaller-${{ matrix.arch }}.AppImage
+            LinuxStaller/dist/MSXCore-LinuxStaller-${{ matrix.arch }}.AppImage.sha256
+            LinuxStaller/dist/BUILD-INFO-${{ matrix.arch }}.txt
+
+  release:
+    name: Publish release
+    needs: [select, build]
+    if: ${{ !cancelled() && needs.select.result == 'success' && needs.build.result == 'success' && (github.event_name == 'push' || github.event_name == 'schedule' || inputs.publish) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Compose release notes
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          cd dist
+          : > plan.tsv
+
+          notes_for() {
+            local out="$1"; shift
+            local table_en='| AppImage | Size (bytes) | SHA-256 |\n|---|---:|---|\n'
+            local table_es='| AppImage | Tamano (bytes) | SHA-256 |\n|---|---:|---|\n'
+            local f size hash
+            for f in "$@"; do
+              case "$f" in *.AppImage) ;; *) continue ;; esac
+              size=$(stat -c %s "$f")
+              hash=$(awk '{print $1}' "$f.sha256")
+              table_en="${table_en}| \`$f\` | $size | \`$hash\` |\n"
+              table_es="${table_es}| \`$f\` | $size | \`$hash\` |\n"
+            done
+            {
+              echo "# MSXCore LinuxStaller"
+              echo
+              echo "Built from the official MSXCore Live images listed below. Run the AppImage"
+              echo "that matches your target firmware: \`-amd64\` for MSXCore Live amd64, \`-x86\` for"
+              echo "MSXCore Live x86. Both are self-contained portable AppImages for x86_64 Linux"
+              echo "desktops (the x86 variant embeds the x86 firmware)."
+              echo
+              echo "## English"
+              echo
+              printf "$table_en"
+              echo
+              echo "- Writes the ISO/EFI area to a USB drive and rebuilds a fresh FAT32 \`MSXMEDIA\`"
+              echo "  partition (1,024 MiB by default, 128-32,768 MiB custom) with the SYSBIOS tree."
+              echo "- Optional ext2 \`persistence\` partition (30% of the remaining space)."
+              echo "- The system/boot disk can never be selected or written."
+              echo "- Portable: no .NET installation is required; physical writes elevate via \`pkexec\`"
+              echo "  (or show the exact \`sudo\` command if polkit is unavailable)."
+              echo
+              echo "## Espanol"
+              echo
+              printf "$table_es"
+              echo
+              echo "- Graba el area ISO/EFI en un disco USB y regenera una particion FAT32"
+              echo "  \`MSXMEDIA\` (1.024 MiB por defecto, 128-32.768 MiB personalizado) con el"
+              echo "  arbol SYSBIOS."
+              echo "- Particion ext2 \`persistence\` opcional (30% del espacio restante)."
+              echo "- El disco de sistema/arranque nunca se puede seleccionar ni escribir."
+              echo "- Portable: no hace falta instalar .NET; la escritura fisica se eleva con \`pkexec\`"
+              echo "  (o muestra el comando \`sudo\` exacto si no hay polkit)."
+              echo
+              echo "## Sources"
+              echo
+              local bi
+              for bi in "$@"; do
+                case "$bi" in
+                  BUILD-INFO-*.txt) grep -h 'image repo\|image tag\|image sha256' "$bi" | sed 's/  */ /g' || true ;;
+                esac
+              done
+              echo
+              echo "## Full details / Detalles completos"
+              for bi in "$@"; do
+                case "$bi" in
+                  BUILD-INFO-*.txt)
+                    echo
+                    echo "### $bi"
+                    echo '```'
+                    cat "$bi"
+                    echo '```'
+                    ;;
+                esac
+              done
+            } > "$out"
+          }
+
+          if [ "${{ github.event_name }}" = "schedule" ]; then
+            for arch in amd64 x86; do
+              app="MSXCore-LinuxStaller-$arch.AppImage"
+              info="BUILD-INFO-$arch.txt"
+              [ -f "$app" ] || continue
+              [ -f "$info" ] || { echo "Missing $info for $app" >&2; exit 1; }
+              img_tag=$(awk -F ':' '/^image tag[[:space:]]*:/{ v=$2; gsub(/^[[:space:]]+|[[:space:]]+$/,"",v); print v }' "$info")
+              [ -n "$img_tag" ] || { echo "Could not read image tag from $info" >&2; exit 1; }
+              rel_tag="linuxstaller-$arch-$img_tag"
+              if gh release view "$rel_tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+                echo "Release $rel_tag already exists; skipping $arch"
+                continue
+              fi
+              notes_for "notes-$arch.md" "$app" "$app.sha256" "$info"
+              printf '%s\t%s\t%s\t%s\n' "$rel_tag" "notes-$arch.md" "false" "$app $app.sha256 $info" >> plan.tsv
+            done
+          else
+            tag="${{ github.ref_name }}"
+            draft=false
+            if [ "${{ github.event_name }}" != "push" ]; then
+              tag="linuxstaller-$(date -u +%Y%m%d-%H%M)"
+              draft=true
+            fi
+            assets=(MSXCore-LinuxStaller-*.AppImage MSXCore-LinuxStaller-*.AppImage.sha256 BUILD-INFO-*.txt)
+            if [ "${#assets[@]}" -eq 0 ]; then echo "No build assets found" >&2; exit 1; fi
+            notes_for notes.md "${assets[@]}"
+            printf '%s\t%s\t%s\t%s\n' "$tag" "notes.md" "$draft" "${assets[*]}" >> plan.tsv
+          fi
+          cat plan.tsv
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          cd dist
+          while IFS=$'\t' read -r rel_tag notes_file draft files; do
+            [ -n "$rel_tag" ] || continue
+            if gh release view "$rel_tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+              echo "Release $rel_tag already exists; skipping"
+              continue
+            fi
+            read -r -a asset_list <<< "$files"
+            args=(--repo "$GITHUB_REPOSITORY" --title "MSXCore LinuxStaller $rel_tag" --notes-file "$notes_file")
+            if [ "$draft" = "true" ]; then
+              args+=(--draft)
+            fi
+            gh release create "$rel_tag" "${asset_list[@]}" "${args[@]}"
+          done < plan.tsv
