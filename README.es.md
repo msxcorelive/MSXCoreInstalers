@@ -131,19 +131,21 @@ Workflow: `.github/workflows/build-linuxstaller.yml`
 
 ### Sincronización diaria con los repositorios de imágenes
 
-`msxcorelive/MSXCore` y `msxcorelive/MSXCore_x86` tienen cada uno dos workflows de
-sincronizacion que leen los Releases publicados de este repositorio y copian los assets de
-los instaladores al Release del mismo tag de imagen (`live-*`) en su propio repositorio,
+`msxcorelive/MSXCore`, `msxcorelive/MSXCore_x86` y `msxcorelive/MSXCore_Modern` tienen
+cada uno los mismos dos workflows de sincronizacion. Leen los Releases publicados de este
+repositorio y copian los assets de los instaladores al Release del mismo tag de imagen
+(`live-*` para clasico/x86, `modern-*` para MSXCore_Modern) en su propio repositorio,
 **solo si el asset no existe ya alli**:
 
 - `.github/workflows/sync-winstaller.yml` se ejecuta a diario a las 05:00 UTC y copia
-  `MSXCore-WinStaller-<arch>.exe`, su `.sha256` y `BUILD-INFO-<arch>.txt`.
+  `MSXCore-WinStaller-<variant>.exe`, su `.sha256` y `BUILD-INFO-<variant>.txt`
+  (`<variant>` es `amd64`, `x86` o `modern-amd64`).
 - `.github/workflows/sync-linuxstaller.yml` se ejecuta a diario a las 05:15 UTC y copia
-  `MSXCore-LinuxStaller-<arch>.AppImage`, su `.AppImage.sha256` y
-  `BUILD-INFO-linuxstaller-<arch>.txt`.
+  `MSXCore-LinuxStaller-<variant>.AppImage`, su `.AppImage.sha256` y
+  `BUILD-INFO-linuxstaller-<variant>.txt`.
 
 La info de build de LinuxStaller usa el prefijo `BUILD-INFO-linuxstaller-` para no chocar
-con `BUILD-INFO-<arch>.txt` de WinStaller en el mismo release de imagen. Ambos workflows
+con `BUILD-INFO-<variant>.txt` de WinStaller en el mismo release de imagen. Ambos workflows
 usan el `GITHUB_TOKEN` propio de cada repositorio, asi que no hace falta PAT ni GitHub App,
 y tambien se pueden lanzar a mano desde la pestana Actions.
 
