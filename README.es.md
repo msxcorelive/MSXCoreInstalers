@@ -4,9 +4,10 @@ Instaladores oficiales de MSXCore Live, compilados por GitHub Actions a partir d
 oficiales publicadas en Releases. Este repositorio es la fuente de verdad de ambas
 herramientas y de sus pipelines de CI:
 
-- **WinStaller** (Windows): `MSXCore-WinStaller-amd64.exe` y `MSXCore-WinStaller-x86.exe`.
-- **LinuxStaller** (Linux): `MSXCore-LinuxStaller-amd64.AppImage` y
-  `MSXCore-LinuxStaller-x86.AppImage`.
+- **WinStaller** (Windows): `MSXCore-WinStaller-amd64.exe`, `MSXCore-WinStaller-x86.exe`
+  y `MSXCore-WinStaller-modern-amd64.exe`.
+- **LinuxStaller** (Linux): `MSXCore-LinuxStaller-amd64.AppImage`,
+  `MSXCore-LinuxStaller-x86.AppImage` y `MSXCore-LinuxStaller-modern-amd64.AppImage`.
 
 English: [README.md](README.md)
 
@@ -18,10 +19,11 @@ English: [README.md](README.md)
 |---|---|---:|---|
 | `MSXCore-WinStaller-amd64.exe` | `msxcore-live-amd64.img` (MSXCore) | 633.537.600 B | sí |
 | `MSXCore-WinStaller-x86.exe` | `msxcore-live-x86.img` (MSXCore_x86) | 532.874.304 B | sí |
+| `MSXCore-WinStaller-modern-amd64.exe` | `msxcore-modern-amd64.img` (MSXCore_Modern) | ver Release | sí |
 
-Ambos son aplicaciones Windows de 64 bits (`requireAdministrator`). El sufijo `amd64`/`x86`
-identifica el firmware de MSXCore que el instalador graba en el disco USB, no la arquitectura
-del ejecutable de Windows. Detalles: [WinStaller/README.es.md](WinStaller/README.es.md).
+Todas son aplicaciones Windows de 64 bits (`requireAdministrator`). El sufijo
+`amd64`/`x86`/`modern-amd64` identifica el firmware de MSXCore que el instalador graba en
+el disco USB, no la arquitectura del ejecutable de Windows. Detalles: [WinStaller/README.es.md](WinStaller/README.es.md).
 
 ### LinuxStaller (Linux)
 
@@ -29,10 +31,11 @@ del ejecutable de Windows. Detalles: [WinStaller/README.es.md](WinStaller/README
 |---|---|---|---:|
 | `MSXCore-LinuxStaller-amd64.AppImage` | `msxcore-live-amd64.img` (MSXCore) | x86_64 | 664.521.208 B |
 | `MSXCore-LinuxStaller-x86.AppImage` | `msxcore-live-x86.img` (MSXCore_x86) | x86_64 | 738.310.648 B |
+| `MSXCore-LinuxStaller-modern-amd64.AppImage` | `msxcore-modern-amd64.img` (MSXCore_Modern) | x86_64 | ver Release |
 
-Ambos son AppImage portables y autocontenidos (no hace falta instalar .NET). El sufijo
-`amd64`/`x86` vuelve a identificar el firmware; .NET 8 no tiene runtime Linux de 32 bits, así
-que el paquete `x86` es el mismo anfitrión x86_64 con el firmware x86 embebido. Los tamaños
+Todos son AppImage portables y autocontenidos (no hace falta instalar .NET). El sufijo
+`amd64`/`x86`/`modern-amd64` vuelve a identificar el firmware; .NET 8 no tiene runtime
+Linux de 32 bits, así que el paquete `x86` es el mismo anfitrión x86_64 con el firmware x86 embebido. Los tamaños
 exactos y los SHA-256 quedan registrados en cada Release. Detalles:
 [LinuxStaller/README.es.md](LinuxStaller/README.es.md).
 
@@ -40,8 +43,10 @@ exactos y los SHA-256 quedan registrados en cada Release. Detalles:
 
 Ambos instaladores graban el área ISO/EFI de MSXCore Live en un disco USB (los discos
 internos solo tras una advertencia roja explícita), regeneran una partición FAT32 `MSXMEDIA`
-nueva (1.024 MiB por defecto, 128-32.768 MiB personalizado) con el árbol SYSBIOS y,
-opcionalmente, añaden una partición ext2 `persistence` con el 30% del espacio restante. El
+nueva (1.024 MiB por defecto, 128-32.768 MiB personalizado) con el árbol MSXMEDIA
+(`ROM`, `CAS`, `DSK`, `UTILES`, `SYSBIOS` con `machines/`, `extensions/`, `systemroms/` y su
+único `README.TXT` bilingüe, `LOCALDISK`, `README.TXT` y `LEEME.TXT`) y, opcionalmente,
+añaden una partición ext2 `persistence` con el 30% del espacio restante. El
 disco de sistema/arranque nunca se puede seleccionar ni escribir. En Linux la GUI nunca se
 ejecuta como root: la escritura física se eleva con `pkexec` (o muestra el comando `sudo`
 exacto si no hay polkit).
@@ -53,21 +58,20 @@ exacto si no hay polkit).
 .github/workflows/build-linuxstaller.yml  CI: compilar, verificar, artifact, release (Linux)
 WinStaller/                               herramienta .NET WinForms + build.ps1
   src/                                    fuentes C#
-  assets/LEEME.TXT                        LEEME bilingüe que se copia a MSXMEDIA
   app.ico, app.manifest                   icono y manifiesto requireAdministrator
 LinuxStaller/                             herramienta .NET 8 + Avalonia AppImage + build.sh
   MSXCore.LinuxStaller.csproj             proyecto linux-x64 autocontenido
   src/                                    fuentes C# (CLI, GUI Avalonia, backend de discos Linux)
-  assets/LEEME.TXT                        LEEME bilingüe que se copia a MSXMEDIA
   packaging/                              append_footer.py, .desktop e icono PNG
-assets/sysbios/                           árbol SYSBIOS compartido embebido en MSXMEDIA
+assets/msxmedia/                          README.TXT y LEEME.TXT compartidos copiados a MSXMEDIA
+assets/sysbios/                           árbol SYSBIOS compartido (README bilingüe + RainBIOS)
 assets/licenses/RainBIOS-LICENSES.txt     licencia compartida embebida en MSXMEDIA
 ```
 
-Ambos scripts de build necesitan `assets/sysbios/...` y
+Ambos scripts de build necesitan `assets/msxmedia/...`, `assets/sysbios/...` y
 `assets/licenses/RainBIOS-LICENSES.txt` en la raíz del repositorio. `WinStaller/build.ps1`
-recibe la imagen con `-ImagePath`; `LinuxStaller/build.sh` con `--image-amd64` /
-`--image-x86`.
+recibe la imagen con `-ImagePath` (variantes `amd64`, `x86` y `modern-amd64`);
+`LinuxStaller/build.sh` con `--image-amd64`, `--image-x86` y `--image-modern-amd64`.
 
 ## Cómo funciona la CI
 
@@ -76,8 +80,10 @@ recibe la imagen con `-ImagePath`; `LinuxStaller/build.sh` con `--image-amd64` /
 Workflow: `.github/workflows/build-winstaller.yml`
 
 1. **select** (`ubuntu-latest`) resuelve el tag de release de la imagen para cada
-   arquitectura (`msxcorelive/MSXCore` y `msxcorelive/MSXCore_x86`, por defecto el último) y
-   construye la matriz de compilación.
+   arquitectura (`msxcorelive/MSXCore`, `msxcorelive/MSXCore_x86` y
+   `msxcorelive/MSXCore_Modern`, por defecto el último) y construye la matriz de
+   compilación. `modern-amd64` selecciona `msxcore-modern-amd64.img` de `MSXCore_Modern`;
+   `all` compila `amd64`, `x86` y `modern-amd64`.
 2. **build** (`windows-latest`, un job por arquitectura, en paralelo): descarga
    `msxcore-live-<arch>.img` del release oficial, verifica su SHA-256, compila con el
    `csc.exe` integrado de .NET Framework, añade el tramo ISO/EFI más el footer de 64 bytes,
@@ -111,14 +117,14 @@ Workflow: `.github/workflows/build-linuxstaller.yml`
 ### Disparadores
 
 - `build-winstaller.yml`:
-  - `workflow_dispatch` con inputs `arch`, `image_tag_amd64`, `image_tag_x86`, `run_vhd_test`,
-    `publish`.
+  - `workflow_dispatch` con inputs `arch` (`both`, `all`, `amd64`, `x86`, `modern-amd64`),
+    `image_tag_amd64`, `image_tag_x86`, `image_tag_modern`, `run_vhd_test`, `publish`.
   - Push de un tag `winstaller-v*`.
   - Cron diario a las **03:00 UTC**: compila solo las arquitecturas cuyo Release
     `winstaller-<arch>-<image_tag>` no exista todavía.
 - `build-linuxstaller.yml`:
-  - `workflow_dispatch` con inputs `arch`, `image_tag_amd64`, `image_tag_x86`, `run_write_test`,
-    `publish`.
+  - `workflow_dispatch` con inputs `arch` (`both`, `all`, `amd64`, `x86`, `modern-amd64`),
+    `image_tag_amd64`, `image_tag_x86`, `image_tag_modern`, `run_write_test`, `publish`.
   - Push de un tag `linuxstaller-v*`.
   - Cron diario a las **03:30 UTC**: compila solo las arquitecturas cuyo Release
     `linuxstaller-<arch>-<image_tag>` no exista todavía.
@@ -150,9 +156,13 @@ gh workflow run build-winstaller.yml -f arch=both -f run_vhd_test=true -f publis
 # Compilación manual de LinuxStaller sin publicar (solo artifacts)
 gh workflow run build-linuxstaller.yml -f arch=both -f run_write_test=true -f publish=false
 
+# Compilación manual modern-amd64 (MSXCore_Modern)
+gh workflow run build-winstaller.yml -f arch=modern-amd64 -f run_vhd_test=true -f publish=false
+gh workflow run build-linuxstaller.yml -f arch=modern-amd64 -f run_write_test=true -f publish=false
+
 # Compilaciones manuales fijando releases de imagen concretos
-gh workflow run build-winstaller.yml -f arch=both -f image_tag_amd64=v1.4.2 -f image_tag_x86=v1.4.1
-gh workflow run build-linuxstaller.yml -f arch=both -f image_tag_amd64=v1.4.2 -f image_tag_x86=v1.4.1
+gh workflow run build-winstaller.yml -f arch=all -f image_tag_amd64=v1.4.2 -f image_tag_x86=v1.4.1 -f image_tag_modern=modern-20261222
+gh workflow run build-linuxstaller.yml -f arch=all -f image_tag_amd64=v1.4.2 -f image_tag_x86=v1.4.1 -f image_tag_modern=modern-20261222
 
 # Releases oficiales
 git tag winstaller-v1.0.0 && git push origin winstaller-v1.0.0
@@ -167,6 +177,8 @@ WinStaller requiere Windows x64 con .NET Framework 4.8 y una imagen base:
 cd WinStaller
 powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -Arch amd64 `
   -ImagePath D:\imagenes\msxcore-live-amd64.img
+powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -Arch modern-amd64 `
+  -ImagePath D:\imagenes\msxcore-modern-amd64.img
 ```
 
 LinuxStaller requiere un anfitrión Linux con el SDK de .NET 8, `python3`, `curl` y
@@ -177,7 +189,8 @@ además de imágenes base locales:
 cd LinuxStaller
 ./build.sh --arch all \
   --image-amd64 /ruta/msxcore-live-amd64.img \
-  --image-x86   /ruta/msxcore-live-x86.img
+  --image-x86   /ruta/msxcore-live-x86.img \
+  --image-modern-amd64 /ruta/msxcore-modern-amd64.img
 ```
 
 Consulta [WinStaller/README.es.md](WinStaller/README.es.md) y

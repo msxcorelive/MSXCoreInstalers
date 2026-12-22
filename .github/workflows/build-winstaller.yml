@@ -20,9 +20,9 @@ on:
   workflow_dispatch:
     inputs:
       arch:
-        description: "Firmware architecture to build"
+        description: "Firmware variant to build (both = classic amd64+x86; all = amd64+x86+modern-amd64)"
         type: choice
-        options: [both, amd64, x86]
+        options: [both, all, amd64, x86, modern-amd64]
         default: both
       image_tag_amd64:
         description: "amd64 image release tag (empty = latest of MSXCore)"
@@ -30,6 +30,10 @@ on:
         default: ""
       image_tag_x86:
         description: "x86 image release tag (empty = latest of MSXCore_x86)"
+        type: string
+        default: ""
+      image_tag_modern:
+        description: "modern-amd64 image release tag (empty = latest of MSXCore_Modern)"
         type: string
         default: ""
       run_vhd_test:
@@ -70,6 +74,7 @@ jobs:
           REQUESTED_ARCH: ${{ inputs.arch || 'both' }}
           TAG_AMD64: ${{ inputs.image_tag_amd64 }}
           TAG_X86: ${{ inputs.image_tag_x86 }}
+          TAG_MODERN: ${{ inputs.image_tag_modern }}
           IS_SCHEDULE: ${{ github.event_name == 'schedule' }}
         run: |
           set -euo pipefail
@@ -78,7 +83,14 @@ jobs:
           add() {
             arch="$1"; repo="$2"; image="$3"; tag="$4"
             if [ -z "$tag" ]; then
-              tag=$(gh release view --repo "$repo" --json tagName --jq .tagName)
+              if ! tag=$(gh release view --repo "$repo" --json tagName --jq .tagName 2>/dev/null); then
+                if [ "$IS_SCHEDULE" = "true" ]; then
+                  summary="${summary}${arch}: ${repo} has no release yet, skipped"$'\n'
+                  return
+                fi
+                echo "No releases found in $repo" >&2
+                exit 1
+              fi
             fi
             if [ "$IS_SCHEDULE" = "true" ]; then
               rel="winstaller-${arch}-${tag}"
@@ -93,6 +105,11 @@ jobs:
           case "$REQUESTED_ARCH" in
             amd64) add amd64 msxcorelive/MSXCore msxcore-live-amd64.img "$TAG_AMD64" ;;
             x86)   add x86   msxcorelive/MSXCore_x86 msxcore-live-x86.img "$TAG_X86" ;;
+            modern-amd64)
+                   add modern-amd64 msxcorelive/MSXCore_Modern msxcore-modern-amd64.img "$TAG_MODERN" ;;
+            all)   add amd64 msxcorelive/MSXCore msxcore-live-amd64.img "$TAG_AMD64"
+                   add x86   msxcorelive/MSXCore_x86 msxcore-live-x86.img "$TAG_X86"
+                   add modern-amd64 msxcorelive/MSXCore_Modern msxcore-modern-amd64.img "$TAG_MODERN" ;;
             *)     add amd64 msxcorelive/MSXCore msxcore-live-amd64.img "$TAG_AMD64"
                    add x86   msxcorelive/MSXCore_x86 msxcore-live-x86.img "$TAG_X86" ;;
           esac
@@ -308,17 +325,20 @@ jobs:
             throw "Unexpected volume: label=[$($vol.FileSystemLabel)] fs=$($vol.FileSystem)"
           }
           $expected = @{
-            "$($letter):\LEEME.TXT"                              = '387ef78309dfd1f750620eef375fcbf69be5df09d9210814773d13e86c595a3e'
+            "$($letter):\README.TXT"                             = '770171802dcf4e36326e189b5a044e2d86eb1336154e09b64e953da8d29c86cb'
+            "$($letter):\LEEME.TXT"                              = '2698a8403240ddd30003c700380a4ff950d5a33b7df850b39ea7fb9985259aad'
             "$($letter):\SYSBIOS\machines\RainBIOS_MSX1.xml"     = '02fb36734b1b4aeab1cec754bc96129c32860b4873d6b3e13b41ae76bd3cbf18'
             "$($letter):\SYSBIOS\systemroms\rainbios_msx1.rom"   = '12b3a887cfacb7e1e2657069f9ef780ef2cded06fb75188220ff3f193dcb4d5d'
-            "$($letter):\SYSBIOS\LEEME.txt"                      = '950a894feddc5299c2a1597ffdbc299e3c82b89bb32e1d4115631f5cc7f4540f'
-            "$($letter):\SYSBIOS\README.txt"                     = '35477f83a5cd9369fa2da15ba4112c9712f349b6846231f45b496e05cbe0a661'
+            "$($letter):\SYSBIOS\README.TXT"                     = 'cf346bd297352bf18c639e1c1ad3e4b470d9a7bae9e1966f1caae7583339b21a'
             "$($letter):\SYSBIOS\RainBIOS-LICENSES.txt"          = 'fd9cb2ef6d671d29321418b5b9ccf03fac4b087a1519e36f65f7dd99523a00b3'
           }
           foreach ($path in $expected.Keys) {
             if (-not (Test-Path -LiteralPath $path)) { throw "Missing $path" }
             $hash = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()
             if ($hash -ne $expected[$path]) { throw "Hash mismatch for $path (got $hash, expected $($expected[$path]))" }
+          }
+          foreach ($dir in @("$($letter):\SYSBIOS\extensions", "$($letter):\LOCALDISK")) {
+            if (-not (Test-Path -LiteralPath $dir -PathType Container)) { throw "Missing directory $dir" }
           }
           $parts = @(Get-Partition -DiskNumber $disk.Number)
           if (-not ($parts | Where-Object { $_.MbrType -eq 131 })) { throw 'Persistence partition missing' }
@@ -412,16 +432,17 @@ jobs:
             {
               echo "# MSXCore WinStaller"
               echo
-              echo "Built from the official MSXCore Live images listed below. Run the executable"
-              echo "that matches your edition: \`-amd64\` for MSXCore Live amd64, \`-x86\` for"
-              echo "MSXCore Live x86. Both are 64-bit Windows applications (UAC required)."
+              echo "Built from the official MSXCore images listed below. Run the executable"
+              echo "that matches your edition: \`-amd64\` for MSXCore, \`-x86\` for MSXCore_x86,"
+              echo "\`-modern-amd64\` for MSXCore Modern. All are 64-bit Windows applications (UAC required)."
               echo
               echo "## English"
               echo
               printf "$table_en"
               echo
               echo "- Writes the ISO/EFI area to a USB drive and rebuilds a fresh FAT32 \`MSXMEDIA\`"
-              echo "  partition (1,024 MiB by default, 128-32,768 MiB custom) with the SYSBIOS tree."
+              echo "  partition (1,024 MiB by default, 128-32,768 MiB custom) with the MSXMEDIA tree"
+              echo "  (ROM/CAS/DSK/UTILES/SYSBIOS/LOCALDISK, README.TXT and LEEME.TXT)."
               echo "- Optional ext2 \`persistence\` partition (30% of the remaining space)."
               echo "- The Windows system/boot disk can never be selected or written."
               echo
@@ -431,7 +452,7 @@ jobs:
               echo
               echo "- Graba el area ISO/EFI en un disco USB y regenera una particion FAT32"
               echo "  \`MSXMEDIA\` (1.024 MiB por defecto, 128-32.768 MiB personalizado) con el"
-              echo "  arbol SYSBIOS."
+              echo "  arbol MSXMEDIA (ROM/CAS/DSK/UTILES/SYSBIOS/LOCALDISK, README.TXT y LEEME.TXT)."
               echo "- Particion ext2 \`persistence\` opcional (30% del espacio restante)."
               echo "- El disco de sistema/arranque de Windows nunca se puede seleccionar ni escribir."
               echo

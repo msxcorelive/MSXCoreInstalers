@@ -1,20 +1,21 @@
 # MSXCore LinuxStaller
 
-Linux variant of [MSXCore WinStaller](../WinStaller/README.md) that writes **MSXCore Live**
-to a USB drive or disk. It is packaged as a self-contained portable **AppImage** with the
+Linux variant of [MSXCore WinStaller](../WinStaller/README.md) that writes **MSXCore**
+firmware (MSXCore, MSXCore_x86 or MSXCore_Modern) to a USB drive or disk. It is packaged as a self-contained portable **AppImage** with the
 ISO/EFI slice embedded, and shares the same layout engine as the Windows edition.
 
 Part of the **MSXCoreInstalers** repository: both WinStaller and LinuxStaller live side by
 side, share the `assets/` tree at the repository root, and are built by GitHub Actions from
-the official MSXCore Live images.
+the official MSXCore images.
 
 ## Features (parity with WinStaller)
 
 - **BIOS + UEFI**: copies the ISO/EFI area (partitions 1 and 2 described by the image MBR)
   from the embedded image and writes a fresh partition table.
 - **MSXMEDIA (FAT32)** rebuilt at install time with the bundled tree
-  (`ROM/`, `CAS/`, `DSK/`, `UTILES/`, `LEEME.TXT`, and `SYSBIOS/` with the RainBIOS MSX1
-  example, system ROM and licenses).
+  (`ROM/`, `CAS/`, `DSK/`, `UTILES/`, `SYSBIOS/` with `machines/`, `extensions/`,
+  `systemroms/`, single bilingual `README.TXT` and the RainBIOS MSX1 example,
+  `LOCALDISK/`, and root `README.TXT` / `LEEME.TXT`).
 - **Default or custom MSXMEDIA size**: default comes from the image MBR (1024 MiB);
   custom range is 128–32768 MiB.
 - **Optional persistence**: ext2 partition labelled `persistence`, sized to 30% of the
@@ -50,6 +51,7 @@ the official MSXCore Live images.
 |---|---|---|
 | `MSXCore-LinuxStaller-amd64.AppImage` | `msxcore-live-amd64.img` | x86_64 |
 | `MSXCore-LinuxStaller-x86.AppImage` | `msxcore-live-x86.img` | x86_64 |
+| `MSXCore-LinuxStaller-modern-amd64.AppImage` | `msxcore-modern-amd64.img` (MSXCore_Modern) | x86_64 |
 
 - Both packages are fully self-contained: .NET 8 runtime, Avalonia UI, SkiaSharp and the
   embedded ISO/EFI slice are inside the AppImage. No .NET installation is needed.
@@ -154,17 +156,21 @@ Requirements on the build machine: .NET 8 SDK, `python3`, `curl`, `sha256sum`, `
 cd LinuxStaller
 ./build.sh --arch all \
   --image-amd64 /path/to/msxcore-live-amd64.img \
-  --image-x86   /path/to/msxcore-live-x86.img
+  --image-x86   /path/to/msxcore-live-x86.img \
+  --image-modern-amd64 /path/to/msxcore-modern-amd64.img
 ```
 
-or with environment variables `MSX_IMAGE_AMD64` / `MSX_IMAGE_X86`. Without explicit paths the
-script also looks in `LinuxStaller/images/`, `images/` at the repository root,
-`../MSXCore_Artefactos/` and the corresponding image repos.
+or with environment variables `MSX_IMAGE_AMD64` / `MSX_IMAGE_X86` / `MSX_IMAGE_MODERN`.
+`--arch all` builds `amd64`, `x86` and `modern-amd64`. Without explicit paths the script
+also looks in `LinuxStaller/images/`, `images/` at the repository root,
+`../MSXCore_Artefactos/` and the corresponding image repos (`MSXCore`, `MSXCore_x86`,
+`MSXCore_Modern`).
 
 What it does for each architecture:
 
 1. `dotnet publish MSXCore.LinuxStaller.csproj -c Release -r linux-x64
-   --self-contained true -p:ImageArch=<arch>` (`-p:ImageArch=x86` defines `MSX_IMAGE_X86`).
+   --self-contained true -p:ImageArch=<arch>` (`x86` defines `MSX_IMAGE_X86`; `modern-amd64`
+   defines `MSX_PRODUCT_MODERN`).
 2. Builds `build/<arch>/MSXCore-LinuxStaller.AppDir` (app in
    `usr/lib/msxcore-linuxstaller/`, `AppRun` symlink, `.desktop` and 256×256 PNG icon).
 3. Runs `packaging/append_footer.py` to validate the image MBR, copy the ISO/EFI slice
@@ -172,12 +178,13 @@ What it does for each architecture:
 4. Packs the AppDir with `appimagetool --no-appstream --runtime-file` into
    `dist/MSXCore-LinuxStaller-<arch>.AppImage` and writes the `.sha256` sidecar.
 
-The project embeds `assets/LEEME.TXT` from this directory and the shared
-`assets/sysbios/...` + `assets/licenses/RainBIOS-LICENSES.txt` files from the repository
+The project embeds the shared `assets/msxmedia/README.TXT` and `LEEME.TXT`,
+`assets/sysbios/...` and `assets/licenses/RainBIOS-LICENSES.txt` from the repository
 root, the same assets used by WinStaller.
 
 Useful options: `--skip-appimage` (stop after building the AppDir; run it with
-`build/<arch>/MSXCore-LinuxStaller.AppDir/AppRun`), `--arch amd64|x86|all`, `--dotnet <path>`.
+`build/<arch>/MSXCore-LinuxStaller.AppDir/AppRun`), `--arch amd64|x86|modern-amd64|all`,
+`--image-modern-amd64 <img>`, `--dotnet <path>`.
 `MSX_STALLER_BUILD_DIR` overrides the build directory. Built artifacts are in `dist/`.
 
 ### Tests (no physical disk required)
@@ -214,11 +221,11 @@ LinuxStaller/
     Ext2Builder.cs                 ext2 persistence builder
     PartitionTable.cs              MBR parse/build
     Assets.cs, Util.cs             embedded resource tree and helpers
-  assets/LEEME.TXT                 bilingual readme copied to MSXMEDIA
   packaging/
     append_footer.py               MBR validation + slice copy + MSXCORE-IMG-V1 footer
     msxcore-linuxstaller.desktop   desktop entry
     msxcore-linuxstaller.png       256x256 icon
+assets/msxmedia/                   shared README.TXT and LEEME.TXT embedded into MSXMEDIA
 assets/sysbios/                    shared SYSBIOS tree embedded into MSXMEDIA
 assets/licenses/                   shared RainBIOS license embedded into MSXMEDIA
 ```
@@ -229,6 +236,8 @@ assets/licenses/                   shared RainBIOS license embedded into MSXMEDI
   `fsck.vfat`/`e2fsck`, `--write-file`, loop-device full disk writes (mount, partitions,
   persistence, re-write without persistence, cancel), GUI smoke start under WSLg, and a
   physical USB write.
+- Supports `amd64` (MSXCore), `x86` (MSXCore_x86) and the prepared `modern-amd64` variant
+  for MSXCore_Modern (`MSXCore-LinuxStaller-modern-amd64.AppImage`).
 - Integrated in the MSXCoreInstalers repository with the GitHub Actions workflow
   `.github/workflows/build-linuxstaller.yml` (manual dispatch, `linuxstaller-v*` tags and
   daily per-architecture scheduled builds/releases), the same creation and release logic

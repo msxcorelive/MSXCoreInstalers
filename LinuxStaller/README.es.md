@@ -1,20 +1,21 @@
 # MSXCore LinuxStaller
 
-Variante Linux de [MSXCore WinStaller](../WinStaller/README.es.md) que graba **MSXCore Live**
-en una memoria USB o disco. Se empaqueta como **AppImage** portable y autocontenido con el
+Variante Linux de [MSXCore WinStaller](../WinStaller/README.es.md) que graba firmware
+**MSXCore** (MSXCore, MSXCore_x86 o MSXCore_Modern) en una memoria USB o disco. Se empaqueta como **AppImage** portable y autocontenido con el
 slice ISO/EFI embebido, y comparte el mismo motor de maquetación que la edición Windows.
 
 Forma parte del repositorio **MSXCoreInstalers**: WinStaller y LinuxStaller conviven en el
 mismo repositorio, comparten el árbol `assets/` de la raíz y se compilan con GitHub Actions a
-partir de las imágenes oficiales de MSXCore Live.
+partir de las imágenes oficiales de MSXCore.
 
 ## Características (paridad con WinStaller)
 
 - **BIOS + UEFI**: copia el área ISO/EFI (particiones 1 y 2 descritas en el MBR de la
   imagen) desde la imagen embebida y escribe una tabla de particiones nueva.
 - **MSXMEDIA (FAT32)** reconstruida al instalar con el árbol incluido
-  (`ROM/`, `CAS/`, `DSK/`, `UTILES/`, `LEEME.TXT` y `SYSBIOS/` con el ejemplo RainBIOS MSX1,
-  la ROM de sistema y las licencias).
+  (`ROM/`, `CAS/`, `DSK/`, `UTILES/`, `SYSBIOS/` con `machines/`, `extensions/`,
+  `systemroms/`, `README.TXT` bilingüe único y el ejemplo RainBIOS MSX1, `LOCALDISK/`, y
+  `README.TXT` / `LEEME.TXT` en la raíz).
 - **Tamaño MSXMEDIA por defecto o personalizado**: por defecto sale del MBR de la imagen
   (1024 MiB); el rango personalizado es 128–32768 MiB.
 - **Persistencia opcional**: partición ext2 etiquetada `persistence`, de 30% del espacio
@@ -50,6 +51,7 @@ partir de las imágenes oficiales de MSXCore Live.
 |---|---|---|
 | `MSXCore-LinuxStaller-amd64.AppImage` | `msxcore-live-amd64.img` | x86_64 |
 | `MSXCore-LinuxStaller-x86.AppImage` | `msxcore-live-x86.img` | x86_64 |
+| `MSXCore-LinuxStaller-modern-amd64.AppImage` | `msxcore-modern-amd64.img` (MSXCore_Modern) | x86_64 |
 
 - Ambos paquetes son totalmente autocontenidos: runtime .NET 8, UI Avalonia, SkiaSharp y el
   slice ISO/EFI embebido van dentro del AppImage. No hace falta instalar .NET.
@@ -157,17 +159,21 @@ Las imágenes de firmware se toman de ficheros locales.
 cd LinuxStaller
 ./build.sh --arch all \
   --image-amd64 /ruta/msxcore-live-amd64.img \
-  --image-x86   /ruta/msxcore-live-x86.img
+  --image-x86   /ruta/msxcore-live-x86.img \
+  --image-modern-amd64 /ruta/msxcore-modern-amd64.img
 ```
 
-o con las variables de entorno `MSX_IMAGE_AMD64` / `MSX_IMAGE_X86`. Sin rutas explícitas el
-script también busca en `LinuxStaller/images/`, `images/` en la raíz del repositorio,
-`../MSXCore_Artefactos/` y los repos de imágenes correspondientes.
+o con las variables de entorno `MSX_IMAGE_AMD64` / `MSX_IMAGE_X86` /
+`MSX_IMAGE_MODERN`. `--arch all` construye `amd64`, `x86` y `modern-amd64`. Sin rutas
+explícitas el script también busca en `LinuxStaller/images/`, `images/` en la raíz del
+repositorio, `../MSXCore_Artefactos/` y los repos de imágenes correspondientes
+(`MSXCore`, `MSXCore_x86`, `MSXCore_Modern`).
 
 Qué hace para cada arquitectura:
 
 1. `dotnet publish MSXCore.LinuxStaller.csproj -c Release -r linux-x64
-   --self-contained true -p:ImageArch=<arch>` (`-p:ImageArch=x86` define `MSX_IMAGE_X86`).
+   --self-contained true -p:ImageArch=<arch>` (`x86` define `MSX_IMAGE_X86`; `modern-amd64`
+   define `MSX_PRODUCT_MODERN`).
 2. Construye `build/<arch>/MSXCore-LinuxStaller.AppDir` (app en
    `usr/lib/msxcore-linuxstaller/`, enlace `AppRun`, `.desktop` e icono PNG 256×256).
 3. Ejecuta `packaging/append_footer.py` para validar el MBR de la imagen, copiar el slice
@@ -176,12 +182,13 @@ Qué hace para cada arquitectura:
 4. Empaqueta el AppDir con `appimagetool --no-appstream --runtime-file` en
    `dist/MSXCore-LinuxStaller-<arch>.AppImage` y genera el `.sha256`.
 
-El proyecto embebe `assets/LEEME.TXT` de este directorio y los ficheros compartidos
+El proyecto embebe los ficheros compartidos `assets/msxmedia/README.TXT` y `LEEME.TXT`,
 `assets/sysbios/...` + `assets/licenses/RainBIOS-LICENSES.txt` de la raíz del repositorio,
 los mismos que usa WinStaller.
 
 Opciones útiles: `--skip-appimage` (se detiene tras construir el AppDir; se ejecuta con
-`build/<arch>/MSXCore-LinuxStaller.AppDir/AppRun`), `--arch amd64|x86|all`, `--dotnet <path>`.
+`build/<arch>/MSXCore-LinuxStaller.AppDir/AppRun`), `--arch amd64|x86|modern-amd64|all`,
+`--image-modern-amd64 <img>`, `--dotnet <path>`.
 `MSX_STALLER_BUILD_DIR` cambia el directorio de build. Los artefactos quedan en `dist/`.
 
 ### Pruebas (sin disco físico)
@@ -218,17 +225,19 @@ LinuxStaller/
     Ext2Builder.cs                 constructor ext2 persistence
     PartitionTable.cs              parseo/construcción de MBR
     Assets.cs, Util.cs             árbol de recursos embebidos y utilidades
-  assets/LEEME.TXT                 LEEME bilingüe que se copia a MSXMEDIA
   packaging/
     append_footer.py               validación del MBR + copia del slice + footer MSXCORE-IMG-V1
     msxcore-linuxstaller.desktop   entrada de escritorio
     msxcore-linuxstaller.png       icono 256x256
+assets/msxmedia/                   README.TXT y LEEME.TXT compartidos embebidos en MSXMEDIA
 assets/sysbios/                    árbol SYSBIOS compartido embebido en MSXMEDIA
 assets/licenses/                   licencia RainBIOS compartida embebida en MSXMEDIA
 ```
 
 ## Estado
 
+- Soporta `amd64` (MSXCore), `x86` (MSXCore_x86) y la variante `modern-amd64` preparada
+  para MSXCore_Modern (`MSXCore-LinuxStaller-modern-amd64.AppImage`).
 - Construido con las imágenes de firmware disponibles en la máquina y validado con
   `fsck.vfat`/`e2fsck`, `--write-file`, escrituras completas de disco sobre loop device
   (montaje, particiones, persistencia, reescritura sin persistencia, cancelación), arranque

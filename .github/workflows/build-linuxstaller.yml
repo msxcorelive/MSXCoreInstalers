@@ -20,9 +20,9 @@ on:
   workflow_dispatch:
     inputs:
       arch:
-        description: "Firmware architecture to build"
+        description: "Firmware variant to build (both = classic amd64+x86; all = amd64+x86+modern-amd64)"
         type: choice
-        options: [both, amd64, x86]
+        options: [both, all, amd64, x86, modern-amd64]
         default: both
       image_tag_amd64:
         description: "amd64 image release tag (empty = latest of MSXCore)"
@@ -30,6 +30,10 @@ on:
         default: ""
       image_tag_x86:
         description: "x86 image release tag (empty = latest of MSXCore_x86)"
+        type: string
+        default: ""
+      image_tag_modern:
+        description: "modern-amd64 image release tag (empty = latest of MSXCore_Modern)"
         type: string
         default: ""
       run_write_test:
@@ -70,6 +74,7 @@ jobs:
           REQUESTED_ARCH: ${{ inputs.arch || 'both' }}
           TAG_AMD64: ${{ inputs.image_tag_amd64 }}
           TAG_X86: ${{ inputs.image_tag_x86 }}
+          TAG_MODERN: ${{ inputs.image_tag_modern }}
           IS_SCHEDULE: ${{ github.event_name == 'schedule' }}
         run: |
           set -euo pipefail
@@ -78,7 +83,14 @@ jobs:
           add() {
             arch="$1"; repo="$2"; image="$3"; tag="$4"
             if [ -z "$tag" ]; then
-              tag=$(gh release view --repo "$repo" --json tagName --jq .tagName)
+              if ! tag=$(gh release view --repo "$repo" --json tagName --jq .tagName 2>/dev/null); then
+                if [ "$IS_SCHEDULE" = "true" ]; then
+                  summary="${summary}${arch}: ${repo} has no release yet, skipped"$'\n'
+                  return
+                fi
+                echo "No releases found in $repo" >&2
+                exit 1
+              fi
             fi
             if [ "$IS_SCHEDULE" = "true" ]; then
               rel="linuxstaller-${arch}-${tag}"
@@ -93,6 +105,11 @@ jobs:
           case "$REQUESTED_ARCH" in
             amd64) add amd64 msxcorelive/MSXCore msxcore-live-amd64.img "$TAG_AMD64" ;;
             x86)   add x86   msxcorelive/MSXCore_x86 msxcore-live-x86.img "$TAG_X86" ;;
+            modern-amd64)
+                   add modern-amd64 msxcorelive/MSXCore_Modern msxcore-modern-amd64.img "$TAG_MODERN" ;;
+            all)   add amd64 msxcorelive/MSXCore msxcore-live-amd64.img "$TAG_AMD64"
+                   add x86   msxcorelive/MSXCore_x86 msxcore-live-x86.img "$TAG_X86"
+                   add modern-amd64 msxcorelive/MSXCore_Modern msxcore-modern-amd64.img "$TAG_MODERN" ;;
             *)     add amd64 msxcorelive/MSXCore msxcore-live-amd64.img "$TAG_AMD64"
                    add x86   msxcorelive/MSXCore_x86 msxcore-live-x86.img "$TAG_X86" ;;
           esac
@@ -289,7 +306,10 @@ jobs:
           sudo fsck.vfat -n "${DEV}p3" | tail -2
           sudo e2fsck -fn "${DEV}p4" | tail -4
           sudo debugfs -R 'cat /persistence.conf' "${DEV}p4" | grep -q '/ union'
-          echo "Loop write OK: FAT32 MSXMEDIA + ext2 persistence verified"
+          sudo mdir -i "${DEV}p3" ::/ | grep -q 'README'
+          sudo mdir -i "${DEV}p3" ::/SYSBIOS | grep -q 'extensions'
+          sudo mdir -i "${DEV}p3" ::/LOCALDISK >/dev/null
+          echo "Loop write OK: FAT32 MSXMEDIA with new layout + ext2 persistence verified"
 
       - name: Write build info
         run: |
@@ -368,17 +388,18 @@ jobs:
             {
               echo "# MSXCore LinuxStaller"
               echo
-              echo "Built from the official MSXCore Live images listed below. Run the AppImage"
-              echo "that matches your target firmware: \`-amd64\` for MSXCore Live amd64, \`-x86\` for"
-              echo "MSXCore Live x86. Both are self-contained portable AppImages for x86_64 Linux"
-              echo "desktops (the x86 variant embeds the x86 firmware)."
+              echo "Built from the official MSXCore images listed below. Run the AppImage"
+              echo "that matches your target edition: \`-amd64\` for MSXCore, \`-x86\` for"
+              echo "MSXCore_x86, \`-modern-amd64\` for MSXCore Modern. All are self-contained"
+              echo "portable AppImages for x86_64 Linux desktops."
               echo
               echo "## English"
               echo
               printf "$table_en"
               echo
               echo "- Writes the ISO/EFI area to a USB drive and rebuilds a fresh FAT32 \`MSXMEDIA\`"
-              echo "  partition (1,024 MiB by default, 128-32,768 MiB custom) with the SYSBIOS tree."
+              echo "  partition (1,024 MiB by default, 128-32,768 MiB custom) with the MSXMEDIA tree"
+              echo "  (ROM/CAS/DSK/UTILES/SYSBIOS/LOCALDISK, README.TXT and LEEME.TXT)."
               echo "- Optional ext2 \`persistence\` partition (30% of the remaining space)."
               echo "- The system/boot disk can never be selected or written."
               echo "- Portable: no .NET installation is required; physical writes elevate via \`pkexec\`"
@@ -390,7 +411,7 @@ jobs:
               echo
               echo "- Graba el area ISO/EFI en un disco USB y regenera una particion FAT32"
               echo "  \`MSXMEDIA\` (1.024 MiB por defecto, 128-32.768 MiB personalizado) con el"
-              echo "  arbol SYSBIOS."
+              echo "  arbol MSXMEDIA (ROM/CAS/DSK/UTILES/SYSBIOS/LOCALDISK, README.TXT y LEEME.TXT)."
               echo "- Particion ext2 \`persistence\` opcional (30% del espacio restante)."
               echo "- El disco de sistema/arranque nunca se puede seleccionar ni escribir."
               echo "- Portable: no hace falta instalar .NET; la escritura fisica se eleva con \`pkexec\`"

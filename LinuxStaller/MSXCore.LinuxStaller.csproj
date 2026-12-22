@@ -12,6 +12,7 @@
     <ImageArch Condition="'$(ImageArch)' == ''">amd64</ImageArch>
     <DefineConstants Condition="'$(ImageArch)' == 'x86'">$(DefineConstants);MSX_IMAGE_X86</DefineConstants>
     <DefineConstants Condition="'$(ImageArch)' == 'amd64'">$(DefineConstants);MSX_IMAGE_AMD64</DefineConstants>
+    <DefineConstants Condition="'$(ImageArch)' == 'modern-amd64'">$(DefineConstants);MSX_PRODUCT_MODERN</DefineConstants>
     <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">linux-x64</RuntimeIdentifier>
     <SelfContained>true</SelfContained>
     <DebugType>none</DebugType>
@@ -26,9 +27,9 @@
     <PackageReference Include="Avalonia.Fonts.Inter" Version="11.3.24" />
   </ItemGroup>
   <ItemGroup>
-    <!-- Shared SYSBIOS/license tree lives at the repository root (same scheme as WinStaller). -->
-    <EmbeddedResource Include="assets/LEEME.TXT" LogicalName="LEEME.TXT" />
-    <EmbeddedResource Include="../assets/sysbios/LEEME.txt" LogicalName="SYSBIOS_LEEME.txt" />
+    <!-- Shared MSXMEDIA/SYSBIOS/license tree lives at the repository root (same scheme as WinStaller). -->
+    <EmbeddedResource Include="../assets/msxmedia/README.TXT" LogicalName="MSXMEDIA_README.TXT" />
+    <EmbeddedResource Include="../assets/msxmedia/LEEME.TXT" LogicalName="MSXMEDIA_LEEME.TXT" />
     <EmbeddedResource Include="../assets/sysbios/README.txt" LogicalName="SYSBIOS_README.txt" />
     <EmbeddedResource Include="../assets/sysbios/machines/RainBIOS_MSX1.xml" LogicalName="RainBIOS_MSX1.xml" />
     <EmbeddedResource Include="../assets/sysbios/systemroms/rainbios_msx1.rom" LogicalName="rainbios_msx1.rom" />

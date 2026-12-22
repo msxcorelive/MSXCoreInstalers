@@ -79,7 +79,7 @@ namespace MSXCore.WinStaller
             BackColor = SystemColors.Control;
 
             Label lblTitle = new Label();
-            lblTitle.Text = "MSXCore WinStaller (" + EmbeddedImageSource.Architecture + ") - write MSXCore Live to a USB drive or disk";
+            lblTitle.Text = "MSXCore WinStaller (" + EmbeddedImageSource.Architecture + ") - write " + EmbeddedImageSource.ProductName + " to a USB drive or disk";
             lblTitle.Font = new Font("Segoe UI", 12F, FontStyle.Bold);
             lblTitle.AutoSize = false;
             lblTitle.Location = new Point(12, 10);
@@ -150,7 +150,7 @@ namespace MSXCore.WinStaller
             grpMsx.Controls.Add(numMsx);
 
             Label lblNumUnit = new Label();
-            lblNumUnit.Text = "MiB  (range " + Planner.MinMsxMiB + "-" + Planner.MaxMsxMiB + ")\r\nRebuilds FAT32 with ROM, CAS, DSK,\r\nUTILES, SYSBIOS and LEEME.TXT.";
+            lblNumUnit.Text = "MiB  (range " + Planner.MinMsxMiB + "-" + Planner.MaxMsxMiB + ")\r\nRebuilds FAT32 with ROM, CAS, DSK,\r\nUTILES, SYSBIOS, LOCALDISK and\r\nREADME.TXT/LEEME.TXT.";
             lblNumUnit.Location = new Point(112, 44);
             lblNumUnit.Size = new Size(270, 54);
             grpMsx.Controls.Add(lblNumUnit);
@@ -534,7 +534,7 @@ namespace MSXCore.WinStaller
             {
                 string isoMode = "BIOS + UEFI, copied from image";
                 sb.AppendLine("ISO/EFI: " + Util.FormatMiB(plan.IsoMiB) + "  (" + isoMode + ")");
-                string msxMode = "rebuilt FAT32 with ROM/CAS/DSK/UTILES/SYSBIOS/LEEME.TXT";
+                string msxMode = "rebuilt FAT32 with ROM/CAS/DSK/UTILES/SYSBIOS/LOCALDISK/README.TXT/LEEME.TXT";
                 sb.AppendLine("MSXMEDIA: " + Util.FormatMiB(plan.MsxMiB) + "  (" + (plan.RebuildMsx ? (opt.CustomMsx ? "custom size, " : "default size, ") : "") + msxMode + ")");
                 if (plan.PersistSectors > 0)
                     sb.AppendLine("Persist: " + Util.FormatMiB(plan.PersistMiB) + "  (ext2 'persistence', 30% of free space after MSXMEDIA, /persistence.conf -> / union)");
@@ -620,7 +620,7 @@ namespace MSXCore.WinStaller
                 DialogResult r2 = MessageBox.Show(this,
                     "FINAL CONFIRMATION\r\n\r\n" +
                     "Disk " + sel.Number + " is an INTERNAL disk (" + sel.ModelText + ").\r\n" +
-                    "Writing MSXCore Live will effectively wipe this drive.\r\n\r\n" +
+                    "Writing " + EmbeddedImageSource.ProductName + " will effectively wipe this drive.\r\n\r\n" +
                     "Are you absolutely sure you want to continue?",
                     "Internal disk - final confirmation",
                     MessageBoxButtons.YesNo, MessageBoxIcon.Stop, MessageBoxDefaultButton.Button2);
@@ -738,7 +738,7 @@ namespace MSXCore.WinStaller
                 msxDriveLetter = letter;
                 progress.Value = 100;
                 lblStatus.Text = "Done. MSXMEDIA is available as " + letter + ":";
-                AppendLog("SUCCESS: MSXCore Live written to Disk " + sel.Number + ". MSXMEDIA assigned drive letter " + letter + ":.");
+                AppendLog("SUCCESS: " + EmbeddedImageSource.ProductName + " written to Disk " + sel.Number + ". MSXMEDIA assigned drive letter " + letter + ":.");
                 btnOpen.Enabled = true;
                 int selected = GetSelectedDiskNumber();
                 try
@@ -748,7 +748,7 @@ namespace MSXCore.WinStaller
                 }
                 catch { UpdatePlan(); }
                 MessageBox.Show(this,
-                    "MSXCore Live was written successfully.\r\n\r\n" +
+                    EmbeddedImageSource.ProductName + " was written successfully.\r\n\r\n" +
                     "Target disk : Disk " + sel.Number + " - " + sel.ModelText + "\r\n" +
                     "MSXMEDIA    : " + letter + ":\\\r\n\r\n" +
                     "You can copy ROM/CAS/DSK files into MSXMEDIA, or boot the PC from this device (BIOS or UEFI with Secure Boot disabled).",

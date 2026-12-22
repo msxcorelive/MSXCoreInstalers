@@ -1,21 +1,20 @@
 #!/bin/bash
-# Builds self-contained MSXCore LinuxStaller AppImages (amd64 and x86 firmware).
+# Builds self-contained MSXCore LinuxStaller AppImages.
+# Firmware variants: amd64 (MSXCore), x86 (MSXCore_x86), modern-amd64 (MSXCore_Modern).
 #
 # Requirements: .NET 8 SDK (dotnet), python3, curl, sha256sum, and appimagetool
 # (auto-downloaded/extracted if not present in PATH). The AppImage runtime is
 # fetched with curl (or supplied via APPIMAGETOOL_RUNTIME_FILE).
 #
 # Usage (from the LinuxStaller directory):
-#   ./build.sh [--arch amd64|x86|all] [--image-amd64 <img>] [--image-x86 <img>]
+#   ./build.sh [--arch amd64|x86|modern-amd64|all] [--image-amd64 <img>]
+#              [--image-x86 <img>] [--image-modern-amd64 <img>]
 #              [--skip-appimage] [--dotnet <path>] [--appimagetool <path>]
 #
-# The firmware images are the official MSXCore live .img files. If not given
-# with --image-amd64/--image-x86 (or MSX_IMAGE_AMD64/MSX_IMAGE_X86), the script
-# looks for:
-#   ./images/msxcore-live-<arch>.img
-#   ../images/msxcore-live-<arch>.img
-#   ../../MSXCore_Artefactos/msxcore-live-<arch>.img
-#   ../../MSXCore/msxcore-live-<arch>.img (amd64) / ../../MSXCore_x86/msxcore-live-<arch>.img (x86)
+# The firmware images are the official MSXCore .img files. If not given with
+# --image-<variant> (or MSX_IMAGE_AMD64 / MSX_IMAGE_X86 / MSX_IMAGE_MODERN),
+# the script looks in ./images/, ../images/, ../../MSXCore_Artefactos/ and
+# the matching source repo (MSXCore, MSXCore_x86 or MSXCore_Modern).
 set -euo pipefail
 
 Here="$(cd "$(dirname "$0")" && pwd)"
@@ -26,12 +25,13 @@ BuildRoot="${MSX_STALLER_BUILD_DIR:-$Here/build}"
 Dotnet="${DOTNET:-dotnet}"
 ImageAmd64="${MSX_IMAGE_AMD64:-}"
 ImageX86="${MSX_IMAGE_X86:-}"
+ImageModern="${MSX_IMAGE_MODERN:-${MSX_IMAGE_MODERN_AMD64:-}}"
 Archs="all"
 SkipAppImage=0
 AppImageTool="${APPIMAGETOOL:-}"
 
 usage() {
-    sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'
 }
 
 while [ $# -gt 0 ]; do
@@ -45,6 +45,9 @@ while [ $# -gt 0 ]; do
         --image-x86)
             [ $# -ge 2 ] || { echo "--image-x86 requires a value" >&2; exit 2; }
             ImageX86="$2"; shift 2 ;;
+        --image-modern-amd64|--image-modern)
+            [ $# -ge 2 ] || { echo "--image-modern-amd64 requires a value" >&2; exit 2; }
+            ImageModern="$2"; shift 2 ;;
         --skip-appimage)
             SkipAppImage=1; shift ;;
         --dotnet)
@@ -61,9 +64,9 @@ while [ $# -gt 0 ]; do
 done
 
 case "$Archs" in
-    all) BuildArchs="amd64 x86" ;;
-    amd64|x86) BuildArchs="$Archs" ;;
-    *) echo "Invalid --arch value: $Archs (use amd64, x86 or all)" >&2; exit 2 ;;
+    all) BuildArchs="amd64 x86 modern-amd64" ;;
+    amd64|x86|modern-amd64) BuildArchs="$Archs" ;;
+    *) echo "Invalid --arch value: $Archs (use amd64, x86, modern-amd64 or all)" >&2; exit 2 ;;
 esac
 
 command -v "$Dotnet" >/dev/null 2>&1 || { echo "dotnet not found ($Dotnet). Install the .NET 8 SDK or pass --dotnet <path>." >&2; exit 1; }
@@ -73,26 +76,41 @@ command -v sha256sum >/dev/null 2>&1 || { echo "sha256sum not found (coreutils).
 resolve_image() {
     local arch="$1"
     local img="$2"
+    local image=""
+    case "$arch" in
+        amd64) image="msxcore-live-amd64.img" ;;
+        x86) image="msxcore-live-x86.img" ;;
+        modern-amd64) image="msxcore-modern-amd64.img" ;;
+        *) echo "Unknown variant: $arch" >&2; return 1 ;;
+    esac
     if [ -n "$img" ]; then
         if [ ! -f "$img" ]; then echo "Image not found for $arch: $img" >&2; return 1; fi
         echo "$img"; return 0
     fi
     local candidates=(
-        "$Here/images/msxcore-live-$arch.img"
-        "$RepoRoot/images/msxcore-live-$arch.img"
-        "$RepoRoot/../MSXCore_Artefactos/msxcore-live-$arch.img"
-        "$Here/msxcore-live-$arch.img"
+        "$Here/images/$image"
+        "$RepoRoot/images/$image"
+        "$RepoRoot/../MSXCore_Artefactos/$image"
+        "$Here/$image"
     )
-    if [ "$arch" = "amd64" ]; then
-        candidates+=("$RepoRoot/../MSXCore/msxcore-live-amd64.img")
-    else
-        candidates+=("$RepoRoot/../MSXCore_x86/msxcore-live-x86.img")
-    fi
+    case "$arch" in
+        amd64)
+            candidates+=("$RepoRoot/../MSXCore/msxcore-live-amd64.img") ;;
+        x86)
+            candidates+=("$RepoRoot/../MSXCore_x86/msxcore-live-x86.img") ;;
+        modern-amd64)
+            candidates+=(
+                "$RepoRoot/../MSXCore_Modern/msxcore-modern-amd64.img"
+                "$RepoRoot/../MSXCore_Modern/download/msxcore-modern-amd64.img"
+            ) ;;
+    esac
     local c
     for c in "${candidates[@]}"; do
         if [ -f "$c" ]; then echo "$c"; return 0; fi
     done
-    echo "Image for $arch not found. Pass --image-$arch <path> (or set MSX_IMAGE_${arch^^})." >&2
+    local envname="MSX_IMAGE_${arch^^}"
+    envname="${envname//-/_}"
+    echo "Image for $arch not found. Pass --image-$arch <path> (or set $envname)." >&2
     echo "Looked in: ${candidates[*]}" >&2
     return 1
 }
@@ -138,7 +156,11 @@ get_runtime() {
 mkdir -p "$Dist"
 
 for arch in $BuildArchs; do
-    if [ "$arch" = "amd64" ]; then img="$(resolve_image amd64 "$ImageAmd64")"; else img="$(resolve_image x86 "$ImageX86")"; fi
+    case "$arch" in
+        amd64) img="$(resolve_image amd64 "$ImageAmd64")" ;;
+        x86) img="$(resolve_image x86 "$ImageX86")" ;;
+        modern-amd64) img="$(resolve_image modern-amd64 "$ImageModern")" ;;
+    esac
     img="$(cd "$(dirname "$img")" && pwd)/$(basename "$img")"
     echo "=============================================================="
     echo "Building MSXCore LinuxStaller ($arch)"

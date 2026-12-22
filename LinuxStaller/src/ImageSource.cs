@@ -33,12 +33,19 @@ namespace MSXCore.Staller
             this.sha = sha;
         }
 
-#if MSX_IMAGE_X86
+#if MSX_PRODUCT_MODERN
+        public const string Architecture = "modern-amd64";
+        public const string ProductName = "MSXCore Modern";
+        public static string ImageFileName { get { return "msxcore-modern-amd64.img"; } }
+#elif MSX_IMAGE_X86
         public const string Architecture = "x86";
+        public const string ProductName = "MSXCore Live";
+        public static string ImageFileName { get { return "msxcore-live-x86.img"; } }
 #else
         public const string Architecture = "amd64";
+        public const string ProductName = "MSXCore Live";
+        public static string ImageFileName { get { return "msxcore-live-amd64.img"; } }
 #endif
-        public static string ImageFileName { get { return "msxcore-live-" + Architecture + ".img"; } }
 
         public override long Length { get { return dataLength; } }
         public override string DisplayName { get { return ImageFileName + " (embedded ISO/EFI)"; } }

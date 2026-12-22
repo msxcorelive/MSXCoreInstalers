@@ -3,12 +3,14 @@
 MSXCore WinStaller is a single-file Windows GUI tool that writes the MSXCore Live ISO/EFI
 area to a USB drive (or, only after an explicit warning, an internal disk), builds a fresh
 FAT32 `MSXMEDIA` partition (1,024 MiB by default or a custom size) and optionally adds an
-ext2 `persistence` partition. It is built in two variants: `-amd64` embeds the official
-`msxcore-live-amd64.img` and `-x86` embeds the official `msxcore-live-x86.img`. Both
-executables run on 64-bit Windows; the suffix identifies the MSXCore firmware they write.
+ext2 `persistence` partition. It is built in three variants: `-amd64` embeds the official
+`msxcore-live-amd64.img`, `-x86` embeds `msxcore-live-x86.img` and `-modern-amd64`
+embeds `msxcore-modern-amd64.img` (MSXCore_Modern). All executables run on 64-bit
+Windows; the suffix identifies the MSXCore firmware they write.
 
 Everything needed at runtime is inside the selected `dist\MSXCore-WinStaller-<arch>.exe`
-(~604 MiB for amd64, ~607 MiB for x86): the .NET WinForms application, the HDD-with-arrow
+(~604 MiB for amd64, ~607 MiB for x86, ~833 MiB for modern-amd64): the .NET WinForms
+application, the HDD-with-arrow
 application icon and the matching ISO/EFI slice embedded at the end of the executable. The
 original 1 GiB FAT32 `MSXMEDIA` partition (which holds only ~56 KB of real files, mostly
 empty space) is not embedded; `MSXMEDIA` is generated on the target disk by the built-in C#
@@ -17,7 +19,7 @@ Python/PowerShell modules or WSL, and uses only built-in Windows APIs/tools (WMI
 classes and, for assigning the drive letter, the built-in PowerShell Storage module).
 
 > **WARNING: DESTRUCTIVE TOOL.** Writing erases the partition table and the first
-> ~604 MiB (amd64) or ~607 MiB (x86) plus the MSXMEDIA/persistence areas of the selected
+> ~604 MiB (amd64), ~607 MiB (x86) or ~833 MiB (modern-amd64) plus the MSXMEDIA/persistence areas of the selected
 > disk. All data on the target disk is lost. A USB drive is always treated as removable;
 > internal disks are disabled by default and require enabling an explicit red warning
 > checkbox. The Windows system/boot disk is never selectable or writable.
@@ -27,8 +29,9 @@ Spanish documentation: [README.es.md](README.es.md).
 ## Usage (GUI)
 
 1. Connect the target USB drive (a 30 GB USB drive has been used for physical tests).
-2. Run `dist\MSXCore-WinStaller-amd64.exe` or `dist\MSXCore-WinStaller-x86.exe`, matching
-   the official MSXCore Live edition you want to write. It requires administrator rights
+2. Run `dist\MSXCore-WinStaller-amd64.exe`, `dist\MSXCore-WinStaller-x86.exe` or
+   `dist\MSXCore-WinStaller-modern-amd64.exe`, matching the official MSXCore edition you
+   want to write. It requires administrator rights
    (UAC prompt) because it locks/dismounts volumes and writes directly to
    `\\.\PhysicalDriveN`.
 3. Select the target disk in the list:
@@ -43,9 +46,9 @@ Spanish documentation: [README.es.md](README.es.md).
      copied).
    - **Custom MSXMEDIA partition size**: builds a fresh FAT32 partition of the chosen size
      (128-32768 MiB) with the bundled tree: `ROM`, `CAS`, `DSK`, `UTILES`, `SYSBIOS`
-     (`machines/RainBIOS_MSX1.xml`, `systemroms/rainbios_msx1.rom`, `LEEME.txt`,
-     `README.txt`, `RainBIOS-LICENSES.txt`) and root `LEEME.TXT` (bilingual Spanish and
-     English).
+     (`machines/RainBIOS_MSX1.xml`, `extensions/`, `systemroms/rainbios_msx1.rom`,
+     `README.TXT` bilingual and `RainBIOS-LICENSES.txt`), `LOCALDISK`, and root
+     `README.TXT` and `LEEME.TXT`.
 5. **Persistent system** checkbox: adds an ext2 partition labelled `persistence` sized to
    `floor(30% of the space left after MSXMEDIA, in MiB)`. Minimum 64 MiB, which requires
    about 214 MiB free after `MSXMEDIA`. It contains `/persistence.conf` with `/ union`.
@@ -78,6 +81,7 @@ The two official builds embed these ISO/EFI slices:
 |---|---|---|---|---|---|
 | amd64 | `msxcore-live-amd64.img` | 633,339,904 B (604 MiB) | sector 1,236,992 | 1,024 MiB | 633,537,600 B |
 | x86 | `msxcore-live-x86.img` | 636,485,632 B (607 MiB) | sector 1,243,136 | 1,024 MiB | 636,683,328 B |
+| modern-amd64 | `msxcore-modern-amd64.img` | read from image MBR (873,463,808 B / 833 MiB for the current image) | read from image MBR (sector 1,705,984) | 1,024 MiB | core + slice + footer (see Release) |
 
 Embedded slice SHA-256:
 
@@ -87,6 +91,8 @@ Embedded slice SHA-256:
 - x86: `d1d4e40508a0201cf4ced0c70645f78a517bc90f6f3423669d5f69b5616f20d1` (full
   `msxcore-live-x86.img` SHA-256
   `f63f26d9587fc0975b7334b6856cca13345e56990e0db198a575baf3d46daa96`).
+- modern-amd64: slice and image SHA-256 are recorded in `BUILD-INFO-modern-amd64.txt`
+  and the Release; the slice and MSXMEDIA geometry are read from the image MBR.
 
 | MBR slot | Contents | Start | Size | Type |
 |---|---|---|---|---|
@@ -95,8 +101,8 @@ Embedded slice SHA-256:
 | 3 | `MSXMEDIA` FAT32 | end of ISO/EFI area: sector 1,236,992 (amd64) or 1,243,136 (x86) | default 1,024 MiB, or custom 128-32,768 MiB | `0x0C` |
 | 4 | `persistence` ext2 (optional) | right after MSXMEDIA | 30% of remaining space (MiB, rounded down) | `0x83` |
 
-The embedded ISO/EFI area is the first 604 MiB (amd64) or 607 MiB (x86) of the matching
-official `.img`. Partition 3 in each image MBR defines the default 1,024 MiB `MSXMEDIA`
+The embedded ISO/EFI area is the first 604 MiB (amd64), 607 MiB (x86) or ~833 MiB
+(modern-amd64) of the matching official `.img`. Partition 3 in each image MBR defines the default 1,024 MiB `MSXMEDIA`
 size; the FAT32 and ext2 filesystems are generated internally by C# code (no `mkfs`,
 `diskpart format`, WSL or locale-dependent tools). MBR filesystem types use the standard
 values above and are recognised by Linux and Windows.
@@ -109,7 +115,8 @@ Requirements on the build machine:
   `%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\`).
 - This repository layout (or override the image path):
   - `WinStaller\` (this folder)
-  - `assets\sysbios\...` and `assets\licenses\RainBIOS-LICENSES.txt`
+  - `assets\msxmedia\README.TXT` / `LEEME.TXT`, `assets\sysbios\...` and
+    `assets\licenses\RainBIOS-LICENSES.txt`
   - base image: pass `-ImagePath <file>`; the GitHub Actions workflow downloads
     `msxcore-live-<arch>.img` from the official release into a temporary folder and
     passes that path explicitly (no local image copy is required).
@@ -120,10 +127,11 @@ Build the final single-file executables (with `requireAdministrator` manifest):
 cd C:\MSX-Proyects\MSXCore_Dinamic\WinStaller
 powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -Arch amd64
 powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -Arch x86
+powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -Arch modern-amd64
 ```
 
-`build.cmd` defaults to amd64; use `build.cmd -Arch x86` for the 32-bit firmware variant.
-Output:
+`build.cmd` defaults to amd64; use `build.cmd -Arch x86` for the 32-bit firmware variant or
+`build.cmd -Arch modern-amd64` for MSXCore_Modern. Output:
 
 - `build\MSXCore-WinStaller-amd64.core.exe` - managed application + resources + icon only
 - `dist\MSXCore-WinStaller-amd64.exe` - core + amd64 ISO/EFI slice + footer (~604 MiB)
@@ -131,12 +139,16 @@ Output:
 - `build\MSXCore-WinStaller-x86.core.exe`
 - `dist\MSXCore-WinStaller-x86.exe` - core + x86 ISO/EFI slice + footer (~607 MiB)
 - `dist\MSXCore-WinStaller-x86.exe.sha256`
+- `build\MSXCore-WinStaller-modern-amd64.core.exe`
+- `dist\MSXCore-WinStaller-modern-amd64.exe` - core + modern-amd64 ISO/EFI slice + footer (~833 MiB)
+- `dist\MSXCore-WinStaller-modern-amd64.exe.sha256`
 
 Options:
 
 ```powershell
 .\build.ps1 -Arch auto                  # infer from -ImagePath, otherwise amd64
 .\build.ps1 -Arch x86                    # official x86 image + x86 build
+.\build.ps1 -Arch modern-amd64           # official msxcore-modern-amd64.img + modern build
 .\build.ps1 -CoreOnly                   # compile only (no image copy, fast iteration)
 .\build.ps1 -AsInvoker                  # dev build without elevation; writes build\MSXCore-WinStaller-<arch>.dev.exe
 .\build.ps1 -ImagePath D:\path\msxcore-live-x86.img
@@ -155,10 +167,13 @@ The footer is 64 bytes appended after the embedded slice:
 - bytes 32..63: SHA-256 of the embedded ISO/EFI slice (32 bytes)
 
 `EmbeddedImageSource` validates the magic and bounds and exposes the matching architecture
-(`amd64` or `x86`) in the GUI title and layout preview; the rest of the layout (ISO/EFI start
+(`amd64`, `x86` or `modern-amd64`) in the GUI title and layout preview; the rest of the layout (ISO/EFI start
 and default 1,024 MiB `MSXMEDIA` size) is read from the slice MBR.
 
-`build\` and `dist\` are ignored by `WinStaller\.gitignore`.
+`build\` and `dist\` are ignored by `WinStaller\.gitignore`. The modern-amd64 variant uses
+`msxcore-modern-amd64.img` from MSXCore_Modern; `build.ps1 -Arch modern-amd64` also looks
+for `..\MSXCore_Modern\msxcore-modern-amd64.img` and
+`..\MSXCore_Modern\download\msxcore-modern-amd64.img` when `-ImagePath` is omitted.
 
 ## Developer command line
 
@@ -193,7 +208,7 @@ embedded and can be used for `--selftest-*`, `--write-file`, `--list-disks` and
 Validated during development on Windows with WSL tools:
 
 - FAT32 selftests (`--selftest-fat32`, 128-2048 MiB): `fsck.fat -n` clean; `mdir`/`mtype`
-  trees and hashes match bundled assets; bilingual `LEEME.TXT` verified; cluster-size
+  trees and hashes match bundled assets; `README.TXT` and `LEEME.TXT` verified; cluster-size
   transitions tested.
 - ext2 selftests (`--selftest-ext2`, 64-2048 MiB): `e2fsck -fn` clean; `debugfs` shows
   label `persistence` and `/persistence.conf` = `/ union`.
@@ -216,7 +231,7 @@ Validated during development on Windows with WSL tools:
   - final arch-specific executables, both `MSXCore-WinStaller-amd64.exe` and
     `MSXCore-WinStaller-x86.exe`:
     - default 1,024 MiB `MSXMEDIA` rebuilt as FAT32 (drive `D:` assigned; all bundled file
-      hashes and bilingual `LEEME.TXT` verified);
+      hashes and `README.TXT`/`LEEME.TXT` verified);
     - custom 128 MiB `MSXMEDIA` + ext2 `persistence` (MBR slot 4 type `0x83` with standard
       boot flag `0x00`, no drive letter assigned to persistence; drive `D:` files and
       hashes verified);

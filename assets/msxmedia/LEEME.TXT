@@ -1,0 +1,20 @@
+Carpetas de MSXMEDIA
+====================
+
+ROM/        Ficheros ROM de cartucho (.rom)
+CAS/        Ficheros de cinta (.cas)
+DSK/        Imagenes de disco (.dsk)
+UTILES/     Cualquier otro fichero
+SYSBIOS/    Datos de usuario de openMSX: machines/, extensions/, systemroms/
+            (ver SYSBIOS/README.txt)
+LOCALDISK/  Particiones de discos HDD/SSD locales montadas automaticamente
+            (cuando sea compatible)
+
+Copia aqui los ficheros desde cualquier sistema operativo (FAT32 en la imagen
+USB). Otras memorias USB conectadas al sistema aparecen como subcarpetas
+dentro de msx-media con el nombre de su etiqueta.
+
+En el sistema live esta carpeta es /home/msx/msx-media. En el sistema
+instalado es /home/<usuario>/msx-media del usuario creado por el instalador;
+una memoria USB etiquetada MSXMEDIA se monta ahi como USB-MSXMEDIA. La
+comparticion Samba y el gestor web exponen la misma carpeta.

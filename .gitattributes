@@ -3,8 +3,7 @@
 
 # Files embedded into the MSXMEDIA partition must be checked out byte-for-byte:
 # the CI verifies their SHA-256 after writing the image.
-WinStaller/assets/** -text
-LinuxStaller/assets/** -text
+assets/msxmedia/** -text
 assets/sysbios/** -text
 assets/licenses/** -text
 LinuxStaller/packaging/*.png -text

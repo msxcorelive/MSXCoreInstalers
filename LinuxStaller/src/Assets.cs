@@ -26,26 +26,31 @@ namespace MSXCore.Staller
 
         public static FatNode BuildMsxMediaTree()
         {
-            // Matches tools/make-usb-img.sh: folders + SYSBIOS example (RainBIOS MSX1)
+            // Matches the MSXCore MSXMEDIA layout: ROM/CAS/DSK/UTILES, SYSBIOS
+            // (machines, extensions, systemroms, README and RainBIOS example),
+            // LOCALDISK and the top-level README.TXT/LEEME.TXT.
             FatNode rom = FatNode.Dir("ROM");
             FatNode cas = FatNode.Dir("CAS");
             FatNode dsk = FatNode.Dir("DSK");
             FatNode utiles = FatNode.Dir("UTILES");
+            FatNode localdisk = FatNode.Dir("LOCALDISK");
 
             FatNode machines = FatNode.Dir("machines",
                 FatNode.File("RainBIOS_MSX1.xml", Read("RainBIOS_MSX1.xml")));
+            FatNode extensions = FatNode.Dir("extensions");
             FatNode systemroms = FatNode.Dir("systemroms",
                 FatNode.File("rainbios_msx1.rom", Read("rainbios_msx1.rom")));
             FatNode sysbios = FatNode.Dir("SYSBIOS",
                 machines,
+                extensions,
                 systemroms,
-                FatNode.File("LEEME.txt", Read("SYSBIOS_LEEME.txt")),
-                FatNode.File("README.txt", Read("SYSBIOS_README.txt")),
+                FatNode.File("README.TXT", Read("SYSBIOS_README.txt")),
                 FatNode.File("RainBIOS-LICENSES.txt", Read("RainBIOS-LICENSES.txt")));
 
             return FatNode.Dir("",
-                rom, cas, dsk, utiles, sysbios,
-                FatNode.File("LEEME.TXT", Read("LEEME.TXT")));
+                rom, cas, dsk, utiles, sysbios, localdisk,
+                FatNode.File("README.TXT", Read("MSXMEDIA_README.TXT")),
+                FatNode.File("LEEME.TXT", Read("MSXMEDIA_LEEME.TXT")));
         }
     }
 }

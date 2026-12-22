@@ -1,5 +1,5 @@
 param(
-    [ValidateSet("auto", "amd64", "x86")]
+    [ValidateSet("auto", "amd64", "x86", "modern-amd64")]
     [string]$Arch = "auto",
     [string]$ImagePath = "",
     [switch]$CoreOnly,
@@ -15,14 +15,29 @@ $DistDir = Join-Path $Here "dist"
 $IconPath = Join-Path $Here "app.ico"
 $Csc = Join-Path $env:WINDIR "Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 
-# The architecture selects the default official USB image and the output name.
+# The variant selects the default official USB image and the output name.
+# Variants: amd64 (MSXCore), x86 (MSXCore_x86), modern-amd64 (MSXCore_Modern).
 # When an explicit image path is given, infer it from the file name if possible.
 $Arch = $Arch.ToLowerInvariant()
 if ($Arch -eq "auto") {
-    $Arch = if ($ImagePath -match "(?i)x86") { "x86" } else { "amd64" }
+    if ($ImagePath -match "(?i)modern") { $Arch = "modern-amd64" }
+    elseif ($ImagePath -match "(?i)x86") { $Arch = "x86" }
+    else { $Arch = "amd64" }
 }
-$ImageFileName = if ($Arch -eq "x86") { "msxcore-live-x86.img" } else { "msxcore-live-amd64.img" }
-$ImageDefine = if ($Arch -eq "x86") { "MSX_IMAGE_X86" } else { "MSX_IMAGE_AMD64" }
+switch ($Arch) {
+    "modern-amd64" {
+        $ImageFileName = "msxcore-modern-amd64.img"
+        $ImageDefine = "MSX_PRODUCT_MODERN"
+    }
+    "x86" {
+        $ImageFileName = "msxcore-live-x86.img"
+        $ImageDefine = "MSX_IMAGE_X86"
+    }
+    default {
+        $ImageFileName = "msxcore-live-amd64.img"
+        $ImageDefine = "MSX_IMAGE_AMD64"
+    }
+}
 if (-not (Test-Path $Csc)) {
     throw "C# compiler not found: $Csc"
 }
@@ -31,8 +46,8 @@ if (-not (Test-Path -LiteralPath $IconPath)) {
 }
 
 $assets = @(
-    @{ Path = (Join-Path $Here "assets\LEEME.TXT"); Name = "LEEME.TXT" },
-    @{ Path = (Join-Path $RepoRoot "assets\sysbios\LEEME.txt"); Name = "SYSBIOS_LEEME.txt" },
+    @{ Path = (Join-Path $RepoRoot "assets\msxmedia\README.TXT"); Name = "MSXMEDIA_README.TXT" },
+    @{ Path = (Join-Path $RepoRoot "assets\msxmedia\LEEME.TXT"); Name = "MSXMEDIA_LEEME.TXT" },
     @{ Path = (Join-Path $RepoRoot "assets\sysbios\README.txt"); Name = "SYSBIOS_README.txt" },
     @{ Path = (Join-Path $RepoRoot "assets\sysbios\machines\RainBIOS_MSX1.xml"); Name = "RainBIOS_MSX1.xml" },
     @{ Path = (Join-Path $RepoRoot "assets\sysbios\systemroms\rainbios_msx1.rom"); Name = "rainbios_msx1.rom" },
@@ -92,6 +107,10 @@ if (-not $ImagePath) {
         (Join-Path $RepoRoot $ImageFileName),
         (Join-Path (Split-Path -Parent $RepoRoot) ("MSXCore_Artefactos\" + $ImageFileName))
     )
+    if ($Arch -eq "modern-amd64") {
+        $candidates += (Join-Path (Split-Path -Parent $RepoRoot) "MSXCore_Modern\msxcore-modern-amd64.img")
+        $candidates += (Join-Path (Split-Path -Parent $RepoRoot) "MSXCore_Modern\download\msxcore-modern-amd64.img")
+    }
     foreach ($c in $candidates) {
         if (Test-Path -LiteralPath $c) { $ImagePath = $c; break }
     }

@@ -156,7 +156,7 @@ namespace MSXCore.Staller
 
             // Title
             TextBlock title = new TextBlock();
-            title.Text = "MSXCore LinuxStaller (" + EmbeddedImageSource.Architecture + ") - write MSXCore Live to a USB drive or disk";
+            title.Text = "MSXCore LinuxStaller (" + EmbeddedImageSource.Architecture + ") - write " + EmbeddedImageSource.ProductName + " to a USB drive or disk";
             title.FontSize = 17;
             title.FontWeight = FontWeight.Bold;
             title.Margin = new Thickness(0, 0, 0, 8);
@@ -228,7 +228,7 @@ namespace MSXCore.Staller
 
             TextBlock numText = new TextBlock();
             numText.Text = "MiB  (range " + Planner.MinMsxMiB + "-" + Planner.MaxMsxMiB + ")\n" +
-                "Rebuilds FAT32 with ROM, CAS, DSK,\nUTILES, SYSBIOS and LEEME.TXT.";
+                "Rebuilds FAT32 with ROM, CAS, DSK,\nUTILES, SYSBIOS, LOCALDISK and\nREADME.TXT/LEEME.TXT.";
             numText.FontSize = 12;
             numText.TextWrapping = TextWrapping.Wrap;
             numText.Margin = new Thickness(8, 0, 0, 0);
@@ -632,7 +632,7 @@ namespace MSXCore.Staller
                 sb.AppendLine("ISO/EFI: " + Util.FormatMiB(plan.IsoMiB) + "  (BIOS + UEFI, copied from image)");
                 sb.AppendLine("MSXMEDIA: " + Util.FormatMiB(plan.MsxMiB) + "  (" +
                     (plan.RebuildMsx ? (opt.CustomMsx ? "custom size, " : "default size, ") : "") +
-                    "rebuilt FAT32 with ROM/CAS/DSK/UTILES/SYSBIOS/LEEME.TXT)");
+                    "rebuilt FAT32 with ROM/CAS/DSK/UTILES/SYSBIOS/LOCALDISK/README.TXT/LEEME.TXT)");
                 if (plan.PersistSectors > 0)
                     sb.AppendLine("Persist: " + Util.FormatMiB(plan.PersistMiB) + "  (ext2 'persistence', 30% of free space after MSXMEDIA, /persistence.conf -> / union)");
                 else
@@ -733,7 +733,7 @@ namespace MSXCore.Staller
                 bool ok2 = await Dialogs.Confirm(this, "Internal disk - final confirmation",
                     "FINAL CONFIRMATION\n\n" +
                     "Disk " + sel.DevicePath + " is an INTERNAL disk (" + sel.ModelText + ").\n" +
-                    "Writing MSXCore Live will effectively wipe this drive.\n\n" +
+                    "Writing " + EmbeddedImageSource.ProductName + " will effectively wipe this drive.\n\n" +
                     "Are you absolutely sure you want to continue?",
                     "Yes", "No", true);
                 if (!ok2) return;
@@ -1052,13 +1052,13 @@ namespace MSXCore.Staller
                 progress.Value = 100;
                 string where = msxMount.Length > 0 ? msxMount : msxPartition;
                 lblStatus.Text = "Done. MSXMEDIA is available at " + where;
-                AppendLog("SUCCESS: MSXCore Live written to " + (sel != null ? sel.DevicePath : "disk") + ". MSXMEDIA: " + where);
+                AppendLog("SUCCESS: " + EmbeddedImageSource.ProductName + " written to " + (sel != null ? sel.DevicePath : "disk") + ". MSXMEDIA: " + where);
                 btnOpen.IsEnabled = msxMount.Length > 0 && Directory.Exists(msxMount);
                 string selPath = sel != null ? sel.DevicePath : "";
                 try { disks = DiskEnumerator.ListDisks(); FillDiskList(selPath); } catch { UpdatePlan(); }
                 if (!running) btnStart.IsEnabled = btnStart.IsEnabled && !(GetSelectedDisk() == null);
                 StringBuilder msg = new StringBuilder();
-                msg.AppendLine("MSXCore Live was written successfully.");
+                msg.AppendLine(EmbeddedImageSource.ProductName + " was written successfully.");
                 msg.AppendLine();
                 msg.AppendLine("Target disk : Disk " + (sel != null ? sel.Number.ToString(CultureInfo.InvariantCulture) + " - " + sel.DevicePath + " (" + sel.ModelText + ")" : ""));
                 if (msxMount.Length > 0)

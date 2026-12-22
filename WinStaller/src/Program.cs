@@ -19,10 +19,10 @@ namespace MSXCore.WinStaller
 
         private static void PrintUsage()
         {
-            WriteLine("MSXCore WinStaller " + Version);
+            WriteLine("MSXCore WinStaller " + Version + " (" + EmbeddedImageSource.Architecture + ")");
             WriteLine("");
             WriteLine("Usage (GUI):");
-            WriteLine("  MSXCore-WinStaller.exe");
+            WriteLine("  MSXCore-WinStaller-" + EmbeddedImageSource.Architecture + ".exe");
             WriteLine("");
             WriteLine("Developer command line (console):");
             WriteLine("  --selftest-fat32 <file> <MiB>   Build a FAT32 MSXMEDIA test image");
