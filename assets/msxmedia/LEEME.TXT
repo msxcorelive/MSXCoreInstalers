@@ -6,7 +6,7 @@ CAS/        Ficheros de cinta (.cas)
 DSK/        Imagenes de disco (.dsk)
 UTILES/     Cualquier otro fichero
 SYSBIOS/    Datos de usuario de openMSX: machines/, extensions/, systemroms/
-            (ver SYSBIOS/README.txt)
+            y default-machine.txt (ver SYSBIOS/README.txt)
 LOCALDISK/  Particiones de discos HDD/SSD locales montadas automaticamente
             (cuando sea compatible)
 

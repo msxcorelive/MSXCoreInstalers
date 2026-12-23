@@ -6,7 +6,7 @@ CAS/        Cassette tape files (.cas)
 DSK/        Disk image files (.dsk)
 UTILES/     Any other file
 SYSBIOS/    openMSX user data: machines/, extensions/, systemroms/
-            (see SYSBIOS/README.txt)
+            and default-machine.txt (see SYSBIOS/README.txt)
 LOCALDISK/  Local HDD/SSD partitions mounted automatically (when supported)
 
 Copy files here from any operating system (FAT32 on the USB image). Other USB

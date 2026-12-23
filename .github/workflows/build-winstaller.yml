@@ -325,11 +325,11 @@ jobs:
             throw "Unexpected volume: label=[$($vol.FileSystemLabel)] fs=$($vol.FileSystem)"
           }
           $expected = @{
-            "$($letter):\README.TXT"                             = '770171802dcf4e36326e189b5a044e2d86eb1336154e09b64e953da8d29c86cb'
-            "$($letter):\LEEME.TXT"                              = '2698a8403240ddd30003c700380a4ff950d5a33b7df850b39ea7fb9985259aad'
+            "$($letter):\README.TXT"                             = '17f0e1cf8cbbcdc10c74936e9d6e0306d9f9cf537bb9feefd0f129b69a743d34'
+            "$($letter):\LEEME.TXT"                              = '14caa718148ae57ed7373b6a07e9c7b7471c379f009c89412b5aff91fc030061'
             "$($letter):\SYSBIOS\machines\RainBIOS_MSX1.xml"     = '02fb36734b1b4aeab1cec754bc96129c32860b4873d6b3e13b41ae76bd3cbf18'
             "$($letter):\SYSBIOS\systemroms\rainbios_msx1.rom"   = '12b3a887cfacb7e1e2657069f9ef780ef2cded06fb75188220ff3f193dcb4d5d'
-            "$($letter):\SYSBIOS\README.TXT"                     = 'cf346bd297352bf18c639e1c1ad3e4b470d9a7bae9e1966f1caae7583339b21a'
+            "$($letter):\SYSBIOS\README.TXT"                     = '9eee603e41c7136f8dcd02b0138414d209f3b96dcd00eaa582381852b87a0b17'
             "$($letter):\SYSBIOS\RainBIOS-LICENSES.txt"          = 'fd9cb2ef6d671d29321418b5b9ccf03fac4b087a1519e36f65f7dd99523a00b3'
           }
           foreach ($path in $expected.Keys) {
