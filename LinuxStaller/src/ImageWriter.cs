@@ -40,7 +40,7 @@ namespace MSXCore.Staller
                 report(70, "Building ext2 persistence partition (" + Util.FormatMiB(plan.PersistMiB) + ")...");
                 byte[] content = Encoding.ASCII.GetBytes("/ union\n");
                 Ext2Builder.Build(target, plan.PersistStartSector * 512L, plan.PersistSectors * 512L,
-                    "persistence", content);
+                    "msxpersistence", content);
                 report(80, "ext2 persistence partition written");
             }
 

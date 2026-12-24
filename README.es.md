@@ -46,10 +46,14 @@ internos solo tras una advertencia roja explícita), regeneran una partición FA
 nueva (1.024 MiB por defecto, 128-32.768 MiB personalizado) con el árbol MSXMEDIA
 (`ROM`, `CAS`, `DSK`, `UTILES`, `SYSBIOS` con `machines/`, `extensions/`, `systemroms/` y su
 único `README.TXT` bilingüe, `LOCALDISK`, `README.TXT` y `LEEME.TXT`) y, opcionalmente,
-añaden una partición ext2 `persistence` con el 30% del espacio restante. El
+añaden una partición ext2 `msxpersistence` con el 30% del espacio restante. El
 disco de sistema/arranque nunca se puede seleccionar ni escribir. En Linux la GUI nunca se
 ejecuta como root: la escritura física se eleva con `pkexec` (o muestra el comando `sudo`
 exacto si no hay polkit).
+
+> **Velocidad del USB:** para usar la persistencia de forma eficiente se
+> recomienda preferentemente un dispositivo de alta velocidad (USB 3 o
+> superior). Sin persistencia se puede usar cualquier tipo de dispositivo USB.
 
 ## Estructura del repositorio
 
@@ -88,7 +92,7 @@ Workflow: `.github/workflows/build-winstaller.yml`
    `msxcore-live-<arch>.img` del release oficial, verifica su SHA-256, compila con el
    `csc.exe` integrado de .NET Framework, añade el tramo ISO/EFI más el footer de 64 bytes,
    verifica el footer y el tramo embebido, ejecuta los autotests FAT32/ext2, opcionalmente
-   escribe en un VHD temporal de 4 GiB y verifica `MSXMEDIA` + `persistence`, y sube
+   escribe en un VHD temporal de 4 GiB y verifica `MSXMEDIA` + `msxpersistence`, y sube
    `MSXCore-WinStaller-<arch>.exe`, su `.sha256` y `BUILD-INFO-<arch>.txt`.
 3. **release** (cuando se publica) descarga los artifacts y crea el/los Release(s) de GitHub
    con notas bilingües. Las ejecuciones manuales crean un **borrador**; un tag `winstaller-v*`
@@ -107,7 +111,7 @@ Workflow: `.github/workflows/build-linuxstaller.yml`
    y empaquetar el AppImage, verifica el footer `MSXCORE-IMG-V1` y el tramo embebido, ejecuta
    los smoke tests de CLI (`--version`, `--selftest-fat32`, `--selftest-ext2`), opcionalmente
    escribe la maquetación completa en un loop device temporal de 2 GiB y verifica `MSXMEDIA` +
-   `persistence` con `fsck.vfat`/`e2fsck`, y sube `MSXCore-LinuxStaller-<arch>.AppImage`, su
+   `msxpersistence` con `fsck.vfat`/`e2fsck`, y sube `MSXCore-LinuxStaller-<arch>.AppImage`, su
    `.sha256` y `BUILD-INFO-linuxstaller-<arch>.txt`.
 3. **release** (cuando se publica) descarga los artifacts y crea el/los Release(s) de GitHub
    con notas bilingües. Las ejecuciones manuales crean un **borrador**; un tag

@@ -90,6 +90,9 @@ Persistence:
   menu shows "Default: <id> (session)" and the selector header says "Default
   machine (not persistent)", and the log warns that changes will be lost on
   reboot.
+- Live-boot persistence recommendation: to use the `msxpersistence` partition
+  efficiently, prefer a high-speed USB device (USB 3 or higher); without
+  persistence any USB device can be used.
 
 Example with the included RainBIOS MSX1:
     F8 -> "Default: ..." -> "RainBIOS MSX1 ... [MSXMEDIA]"
@@ -224,6 +227,10 @@ Persistencia:
   menú F8 muestra "Default: <id> (session)" y la cabecera del selector dice
   "Default machine (not persistent)", y el log avisa de que los cambios se
   perderán al reiniciar.
+- Recomendación para la persistencia de live-boot: para usar la partición
+  `msxpersistence` de forma eficiente se recomienda preferentemente un
+  dispositivo de alta velocidad (USB 3 o superior); sin persistencia se puede
+  usar cualquier tipo de dispositivo USB.
 
 Ejemplo con RainBIOS MSX1 incluido:
     F8 -> "Default: ..." -> "RainBIOS MSX1 ... [MSXMEDIA]"

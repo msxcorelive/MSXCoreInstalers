@@ -3,7 +3,7 @@
 MSXCore WinStaller es una aplicación Windows GUI de un solo archivo que graba el área
 ISO/EFI de MSXCore Live en un disco USB (o, solo tras una advertencia explícita, en un
 disco interno), construye una partición FAT32 `MSXMEDIA` nueva (1.024 MiB por defecto o
-un tamaño personalizado) y, opcionalmente, añade una partición ext2 `persistence`. Se
+un tamaño personalizado) y, opcionalmente, añade una partición ext2 `msxpersistence`. Se
 compila en tres variantes: `-amd64` embebe `msxcore-live-amd64.img`, `-x86` embebe
 `msxcore-live-x86.img` y `-modern-amd64` embebe `msxcore-modern-amd64.img`
 (MSXCore_Modern). Todos los ejecutables funcionan en Windows de 64 bits; el sufijo
@@ -53,12 +53,14 @@ Documentación en inglés: [README.md](README.md).
      `SYSBIOS` (`machines/RainBIOS_MSX1.xml`, `extensions/`, `systemroms/rainbios_msx1.rom`,
      `README.TXT` bilingüe y `RainBIOS-LICENSES.txt`), `LOCALDISK`, y `README.TXT` y
      `LEEME.TXT` en la raíz.
-5. Casilla **Persistent system**: añade una partición ext2 con etiqueta `persistence` de
+5. Casilla **Persistent system**: añade una partición ext2 con etiqueta `msxpersistence` de
    tamaño `floor(30% del espacio restante tras MSXMEDIA, en MiB)`. Mínimo 64 MiB, lo que
    exige unos 214 MiB libres tras `MSXMEDIA`. Contiene `/persistence.conf` con `/ union`.
    La partición usa el tipo Linux estándar `0x83` y el indicador de arranque MBR `0x00`;
    Windows no monta ext2, así que solo `MSXMEDIA` recibe letra, mientras que el contenido
-   ext2 queda intacto para Linux / MSXCore.
+   ext2 queda intacto para Linux / MSXCore. Para usar la persistencia de forma eficiente se
+   recomienda preferentemente un dispositivo de alta velocidad (USB 3 o superior); sin
+   persistencia se puede usar cualquier tipo de dispositivo USB.
 6. Revisa **Layout preview** con los sectores/tamaños exactos y cualquier error del
    planificador.
 7. Pulsa **START**, confirma la advertencia destructiva (dos veces si es un disco interno),
@@ -73,7 +75,7 @@ Durante la escritura, la herramienta:
 3. abre `\\.\PhysicalDriveN`, verifica su tamaño real y calcula el plan contra él;
 4. escribe el MBR parcheado, la zona ISO/EFI (bytes 512..final del tramo embebido), la
    partición FAT32 `MSXMEDIA` recién generada y, opcionalmente, la partición ext2
-   `persistence`; vacía la caché de escritura y solicita `IOCTL_DISK_UPDATE_PROPERTIES`;
+   `msxpersistence`; vacía la caché de escritura y solicita `IOCTL_DISK_UPDATE_PROPERTIES`;
 5. refresca el almacenamiento de Windows, asigna una letra libre (D:..Z:) a la partición
    `MSXMEDIA` (con fallback `diskpart rescan`), limpia cualquier ruta de acceso residual de
    Windows en la partición de persistencia si existe, espera a que se monte el volumen y
@@ -106,7 +108,7 @@ SHA-256 del tramo embebido:
 | 1 | Zona ISO de MSXCore Live | sector 64 (32 KiB) | tramo menos 32 KiB: 1.236.928 sectores (amd64) o 1.243.072 sectores (x86) | `0x00` arrancable |
 | 2 | Partición de sistema EFI | sector 540 (270 KiB) | 1.280 sectores (640 KiB) amd64, 832 sectores (416 KiB) x86 | `0xEF` |
 | 3 | `MSXMEDIA` FAT32 | final del área ISO/EFI: sector 1.236.992 (amd64) o 1.243.136 (x86) | 1.024 MiB por defecto, o personalizado 128-32.768 MiB | `0x0C` |
-| 4 | `persistence` ext2 (opcional) | justo tras MSXMEDIA | 30% del espacio restante (MiB, redondeado abajo) | `0x83` |
+| 4 | `msxpersistence` ext2 (opcional) | justo tras MSXMEDIA | 30% del espacio restante (MiB, redondeado abajo) | `0x83` |
 
 El área ISO/EFI embebida son los primeros 604 MiB (amd64), 607 MiB (x86) o ~833 MiB
 (modern-amd64) de la `.img` oficial correspondiente. La entrada de partición 3 del MBR de cada imagen define el tamaño
@@ -221,7 +223,7 @@ Validado durante el desarrollo en Windows con herramientas WSL:
   hashes mediante `mdir`/`mtype` coinciden con los assets embebidos; `README.TXT` y
   `LEEME.TXT` verificados; probados los cambios de tamaño de clúster.
 - Autotests ext2 (`--selftest-ext2`, 64-2048 MiB): `e2fsck -fn` limpio; `debugfs` muestra
-  etiqueta `persistence` y `/persistence.conf` = `/ union`.
+  etiqueta `msxpersistence` y `/persistence.conf` = `/ union`.
 - Layouts completos con `--write-file`: MBR mediante `sfdisk -d`; tramo ISO/EFI comparado
   byte a byte con los primeros 633.339.904 B (amd64) o 636.485.632 B (x86) de la imagen
   oficial correspondiente; `MSXMEDIA` FAT32 extraída y comprobada con
@@ -243,7 +245,7 @@ Validado durante el desarrollo en Windows con herramientas WSL:
     `MSXCore-WinStaller-x86.exe`:
     - `MSXMEDIA` por defecto de 1.024 MiB regenerada como FAT32 (letra `D:` asignada;
       hashes de todos los archivos embebidos y `README.TXT`/`LEEME.TXT` verificados);
-    - `MSXMEDIA` personalizada de 128 MiB + `persistence` ext2 (ranura 4 del MBR con tipo
+    - `MSXMEDIA` personalizada de 128 MiB + `msxpersistence` ext2 (ranura 4 del MBR con tipo
       `0x83` e indicador de arranque estándar `0x00`, sin letra asignada a persistencia;
       archivos y hashes de `D:` verificados);
   - pruebas de humo elevadas de la GUI para ambos ejecutables finales: títulos `MSXCore

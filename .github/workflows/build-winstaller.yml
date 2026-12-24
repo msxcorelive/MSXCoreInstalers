@@ -443,7 +443,7 @@ jobs:
               echo "- Writes the ISO/EFI area to a USB drive and rebuilds a fresh FAT32 \`MSXMEDIA\`"
               echo "  partition (1,024 MiB by default, 128-32,768 MiB custom) with the MSXMEDIA tree"
               echo "  (ROM/CAS/DSK/UTILES/SYSBIOS/LOCALDISK, README.TXT and LEEME.TXT)."
-              echo "- Optional ext2 \`persistence\` partition (30% of the remaining space)."
+              echo "- Optional ext2 \`msxpersistence\` partition (30% of the remaining space)."
               echo "- The Windows system/boot disk can never be selected or written."
               echo
               echo "## Espanol"
@@ -453,7 +453,7 @@ jobs:
               echo "- Graba el area ISO/EFI en un disco USB y regenera una particion FAT32"
               echo "  \`MSXMEDIA\` (1.024 MiB por defecto, 128-32.768 MiB personalizado) con el"
               echo "  arbol MSXMEDIA (ROM/CAS/DSK/UTILES/SYSBIOS/LOCALDISK, README.TXT y LEEME.TXT)."
-              echo "- Particion ext2 \`persistence\` opcional (30% del espacio restante)."
+              echo "- Particion ext2 \`msxpersistence\` opcional (30% del espacio restante)."
               echo "- El disco de sistema/arranque de Windows nunca se puede seleccionar ni escribir."
               echo
               echo "## Sources"

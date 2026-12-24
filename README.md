@@ -44,9 +44,12 @@ after an explicit red warning), rebuild a fresh FAT32 `MSXMEDIA` partition (1,02
 default, 128-32,768 MiB custom) with the MSXMEDIA tree (`ROM`, `CAS`, `DSK`, `UTILES`,
 `SYSBIOS` with `machines/`, `extensions/`, `systemroms/` and its single bilingual
 `README.TXT`, `LOCALDISK`, `README.TXT` and `LEEME.TXT`), and optionally add an ext2
-`persistence` partition at 30% of the remaining space. The system/boot disk can never be
+`msxpersistence` partition at 30% of the remaining space. The system/boot disk can never be
 selected or written. On Linux the GUI never runs as root: physical writes elevate through
 `pkexec` (or show the exact `sudo` command if polkit is unavailable).
+
+> **USB speed:** to use persistence efficiently, prefer a high-speed USB device
+> (USB 3 or higher). Without persistence, any USB device can be used.
 
 ## Repository layout
 
@@ -86,7 +89,7 @@ Workflow: `.github/workflows/build-winstaller.yml`
    downloads `msxcore-live-<arch>.img` from the official release, verifies its SHA-256,
    compiles with the built-in .NET Framework `csc.exe`, appends the ISO/EFI slice plus the
    64-byte footer, verifies the footer and embedded slice, runs the FAT32/ext2 self-tests,
-   optionally writes to a temporary 4 GiB VHD and verifies `MSXMEDIA` + `persistence`, and
+   optionally writes to a temporary 4 GiB VHD and verifies `MSXMEDIA` + `msxpersistence`, and
    uploads `MSXCore-WinStaller-<arch>.exe`, its `.sha256` and `BUILD-INFO-<arch>.txt`.
 3. **release** (when publishing) downloads the artifacts and creates the GitHub Release(s)
    with bilingual notes. Manual runs create a **draft**; a `winstaller-v*` tag publishes one
@@ -105,7 +108,7 @@ Workflow: `.github/workflows/build-linuxstaller.yml`
    append the ISO/EFI slice + footer and pack the AppImage, verifies the `MSXCORE-IMG-V1`
    footer and embedded slice, runs the CLI smoke tests (`--version`, `--selftest-fat32`,
    `--selftest-ext2`), optionally writes the complete layout to a temporary 2 GiB loop
-   device and verifies `MSXMEDIA` + `persistence` with `fsck.vfat`/`e2fsck`, and uploads
+   device and verifies `MSXMEDIA` + `msxpersistence` with `fsck.vfat`/`e2fsck`, and uploads
    `MSXCore-LinuxStaller-<arch>.AppImage`, its `.sha256` and
    `BUILD-INFO-linuxstaller-<arch>.txt`.
 3. **release** (when publishing) downloads the artifacts and creates the GitHub Release(s)

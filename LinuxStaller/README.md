@@ -18,9 +18,10 @@ the official MSXCore images.
   `LOCALDISK/`, and root `README.TXT` / `LEEME.TXT`).
 - **Default or custom MSXMEDIA size**: default comes from the image MBR (1024 MiB);
   custom range is 128–32768 MiB.
-- **Optional persistence**: ext2 partition labelled `persistence`, sized to 30% of the
+- **Optional persistence**: ext2 partition labelled `msxpersistence`, sized to 30% of the
   space left after MSXMEDIA (rounded down to MiB, minimum 64 MiB), containing
-  `/persistence.conf` with `/ union`.
+  `/persistence.conf` with `/ union`. For efficient use of persistence, prefer a high-speed
+  USB device (USB 3 or higher); without persistence any USB device can be used.
 - **Disk selection** with 3-second hotplug polling, refresh, model/size/bus/partition
   columns, and read-only/offline filtering.
 - **System/boot disk protection**: any disk backing `/`, `/usr`, `/boot`, `/boot/efi`
@@ -126,7 +127,7 @@ the destructive warning, wait for completion, then copy ROM/CAS/DSK files or cli
 | 1 | image value (0x00) | ISO/EFI area copied from the embedded slice, boot flag preserved |
 | 2 | image value (0xEF) | EFI system partition, preserved |
 | 3 | 0x0C FAT32 LBA | `MSXMEDIA`, rebuilt at install time |
-| 4 | 0x83 Linux | `persistence` ext2 (only when persistence is enabled; otherwise cleared) |
+| 4 | 0x83 Linux | `msxpersistence` ext2 (only when persistence is enabled; otherwise cleared) |
 
 The MBR boot code and entries 1–2 are copied verbatim from the embedded image.
 The MSXMEDIA partition is formatted with the bundled tree; the persistence partition

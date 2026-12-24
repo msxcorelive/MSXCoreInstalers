@@ -162,7 +162,7 @@ namespace MSXCore.Staller
                     long bytes = (long)mib * 1048576L;
                     using (FileBlockTarget target = new FileBlockTarget(path, bytes))
                     {
-                        Ext2Builder.Build(target, 0, bytes, "persistence", Encoding.ASCII.GetBytes("/ union\n"));
+                        Ext2Builder.Build(target, 0, bytes, "msxpersistence", Encoding.ASCII.GetBytes("/ union\n"));
                         target.Flush();
                     }
                     WriteLine("OK: ext2 persistence test image written: " + path + " (" + mib + " MiB)");

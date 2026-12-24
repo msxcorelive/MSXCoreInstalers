@@ -253,7 +253,7 @@ namespace MSXCore.Staller
             chkPersist.Click += delegate { OnOptionsChanged(); };
             persistPanel.Children.Add(chkPersist);
             lblPersistInfo = new TextBlock();
-            lblPersistInfo.Text = "Adds an ext2 partition named 'persistence', sized to 30% of the space left after MSXMEDIA (rounded down to MiB), containing /persistence.conf -> '/ union'.";
+            lblPersistInfo.Text = "Adds an ext2 partition named 'msxpersistence', sized to 30% of the space left after MSXMEDIA (rounded down to MiB), containing /persistence.conf -> '/ union'.";
             lblPersistInfo.FontSize = 12;
             lblPersistInfo.TextWrapping = TextWrapping.Wrap;
             persistPanel.Children.Add(lblPersistInfo);
@@ -634,7 +634,7 @@ namespace MSXCore.Staller
                     (plan.RebuildMsx ? (opt.CustomMsx ? "custom size, " : "default size, ") : "") +
                     "rebuilt FAT32 with ROM/CAS/DSK/UTILES/SYSBIOS/LOCALDISK/README.TXT/LEEME.TXT)");
                 if (plan.PersistSectors > 0)
-                    sb.AppendLine("Persist: " + Util.FormatMiB(plan.PersistMiB) + "  (ext2 'persistence', 30% of free space after MSXMEDIA, /persistence.conf -> / union)");
+                    sb.AppendLine("Persist: " + Util.FormatMiB(plan.PersistMiB) + "  (ext2 'msxpersistence', 30% of free space after MSXMEDIA, /persistence.conf -> / union)");
                 else
                     sb.AppendLine("Persist: disabled");
                 double unused = plan.DiskMiB - plan.TotalUsedMiB;
@@ -662,12 +662,12 @@ namespace MSXCore.Staller
                 lblBaseInfo.Text = "Unchecked: builds default MSXMEDIA FAT32 with bundled files.";
             if (opt.Persistence && plan != null && plan.Valid)
             {
-                lblPersistInfo.Text = "Adds an ext2 partition named 'persistence' of " + Util.FormatMiB(plan.PersistMiB) +
+                lblPersistInfo.Text = "Adds an ext2 partition named 'msxpersistence' of " + Util.FormatMiB(plan.PersistMiB) +
                     " = 30% of the space left after MSXMEDIA (rounded down to MiB). Contains /persistence.conf -> '/ union'.";
             }
             else
             {
-                lblPersistInfo.Text = "Adds an ext2 partition named 'persistence', sized to 30% of the space left after MSXMEDIA (rounded down to MiB), containing /persistence.conf -> '/ union'.";
+                lblPersistInfo.Text = "Adds an ext2 partition named 'msxpersistence', sized to 30% of the space left after MSXMEDIA (rounded down to MiB), containing /persistence.conf -> '/ union'.";
             }
             btnStart.IsEnabled = error == null && sel != null && image != null && layout != null;
         }

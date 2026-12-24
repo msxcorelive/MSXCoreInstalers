@@ -18,9 +18,11 @@ partir de las imágenes oficiales de MSXCore.
   `README.TXT` / `LEEME.TXT` en la raíz).
 - **Tamaño MSXMEDIA por defecto o personalizado**: por defecto sale del MBR de la imagen
   (1024 MiB); el rango personalizado es 128–32768 MiB.
-- **Persistencia opcional**: partición ext2 etiquetada `persistence`, de 30% del espacio
+- **Persistencia opcional**: partición ext2 etiquetada `msxpersistence`, de 30% del espacio
   restante tras MSXMEDIA (redondeado hacia abajo a MiB, mínimo 64 MiB), con
-  `/persistence.conf` -> `/ union`.
+  `/persistence.conf` -> `/ union`. Para usar la persistencia de forma eficiente se
+  recomienda preferentemente un dispositivo de alta velocidad (USB 3 o superior); sin
+  persistencia se puede usar cualquier tipo de dispositivo USB.
 - **Selección de disco** con sondeo de conectados cada 3 s, actualizar, columnas de
   modelo/tamaño/bus/particiones y filtrado de solo lectura/sin medio.
 - **Protección del disco de sistema/arranque**: cualquier disco que contenga `/`, `/usr`,
@@ -126,7 +128,7 @@ ROM/CAS/DSK o pulsa **Open MSXMEDIA**.
 | 1 | valor de la imagen (0x00) | Área ISO/EFI copiada del slice embebido, flag de arranque conservado |
 | 2 | valor de la imagen (0xEF) | Partición de sistema EFI, conservada |
 | 3 | 0x0C FAT32 LBA | `MSXMEDIA`, reconstruida al instalar |
-| 4 | 0x83 Linux | `persistence` ext2 (solo con persistencia activada; si no, se borra) |
+| 4 | 0x83 Linux | `msxpersistence` ext2 (solo con persistencia activada; si no, se borra) |
 
 El código de arranque del MBR y las entradas 1–2 se copian tal cual de la imagen embebida.
 La partición MSXMEDIA se formatea con el árbol incluido; la de persistencia contiene

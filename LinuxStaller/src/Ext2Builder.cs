@@ -47,9 +47,9 @@ namespace MSXCore.Staller
             }
 
             uint now = (uint)(DateTime.UtcNow - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalSeconds;
-            byte[] uuid = new byte[16] {
-                0x11,0x22,0x33,0x44,0x55,0x66,0x77,0x88,0x99,0x00,0xAA,0xBB,0xCC,0xDD,0xEE,0xFF
-            };
+            // UUID v4 unico por particion: un UUID fijo hace colisionar dos
+            // memorias persistentes conectadas a la vez (blkid/systemd).
+            byte[] uuid = NewUuid();
 
             // Superblock (1024 bytes)
             byte[] sb = new byte[1024];
@@ -180,6 +180,19 @@ namespace MSXCore.Staller
                     target.Write(partitionOffset + inodeTableBlock * BS, emptyInodeTable, 0, emptyInodeTable.Length);
                 }
             }
+        }
+
+        private static byte[] NewUuid()
+        {
+            // Guid.ToByteArray() guarda los tres primeros campos en little-endian;
+            // el UUID de ext2 es el formato RFC 4122 en orden de bytes.
+            byte[] g = Guid.NewGuid().ToByteArray();
+            byte[] u = new byte[16];
+            u[0] = g[3]; u[1] = g[2]; u[2] = g[1]; u[3] = g[0];
+            u[4] = g[5]; u[5] = g[4];
+            u[6] = g[7]; u[7] = g[6];
+            for (int i = 8; i < 16; i++) u[i] = g[i];
+            return u;
         }
 
         private static void SetBit(byte[] buf, int bit)
