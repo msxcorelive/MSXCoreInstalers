@@ -47,8 +47,8 @@ used as a template for other machines.
 
 DEFAULT MACHINE
 ---------------
-Any machine listed in the F8 menu (the built-in MSX1/MSX2 or any extra machine
-from SYSBIOS) can be made the default machine:
+Any machine listed in the F8 menu (the built-in MSX1, MSX2, MSX2+ and MSX
+turbo R, or any extra machine from SYSBIOS) can be made the default machine:
 
 1. Open the F8 menu and choose "Default: ..." (the label starts with "Default:").
    The submenu lists every machine available in F8, marking the current one
@@ -58,17 +58,17 @@ from SYSBIOS) can be made the default machine:
    updates its "[default]" mark.
 3. Restart openMSX; the selected machine is then started automatically.
 
-To return to the standard machine, open the same submenu and select "MSX1
-zerobas" (it writes MSX1_MSXCore to default-machine.txt). The full openMSX OSD
+To return to the standard machine, open the same submenu and select "MSX1"
+(it writes C-BIOS_MSX1 to default-machine.txt). The full openMSX OSD
 menu and the console still switch machines for the current session only.
 
 default-machine.txt format:
 - One useful line with the exact machine ID, for example RainBIOS_MSX1 or
-  MSX2_MSXCore. The optional .xml suffix is accepted and removed.
+  C-BIOS_MSX2. The optional .xml suffix is accepted and removed.
 - Blank lines and lines starting with # are ignored; spaces around the ID and
   Windows CRLF line endings are accepted. Only one useful line is allowed.
-- Valid IDs are 1 to 64 characters: ASCII letters and digits, underscore, dot
-  and hyphen, starting with a letter or digit. Never put a path or Tcl/console
+- Valid IDs are 1 to 64 characters: ASCII letters and digits, underscore, dot,
+  plus and hyphen, starting with a letter or digit. Never put a path or Tcl/console
   commands in this file: its content is validated and never evaluated.
 - Local SYSBIOS/default-machine.txt (MSXMEDIA/SYSBIOS) is read first. On the
   installed system, USB-MSXMEDIA/SYSBIOS/default-machine.txt is used as a
@@ -77,9 +77,9 @@ default-machine.txt format:
 - The machine XML must be available (in SYSBIOS/machines and linked by
   msx-sysbios, or built in). If the file is missing, unreadable or invalid, or
   the machine is not available, the reason is logged in ~/openmsx.log (and the
-  serial console when available) and MSX1_MSXCore is started.
-- If the selected default machine fails to start, MSXCore tries MSX1_MSXCore;
-  if that also fails it keeps C-BIOS_MSX1 as last fallback.
+  serial console when available) and C-BIOS_MSX1 is started.
+- If the selected default machine fails to start, MSXCore tries C-BIOS_MSX1
+  (when a different machine was selected).
 
 Persistence:
 - Installed system: the local folder is persistent; the marker survives
@@ -99,7 +99,7 @@ Example with the included RainBIOS MSX1:
 or create SYSBIOS/default-machine.txt containing:
     RainBIOS_MSX1
 Then restart openMSX. The next boot or start uses RainBIOS MSX1 by default.
-To revert, choose MSX1 zerobas in the same submenu (or write MSX1_MSXCore in
+To revert, choose MSX1 in the same submenu (or write C-BIOS_MSX1 in
 default-machine.txt).
 
 ADDING AN EXTENSION
@@ -123,14 +123,15 @@ To add a new or custom extension:
        remove_extension MyExt
 
 Do not edit the built-in openMSX files: use SYSBIOS/extensions/ for your own
-extension XMLs. Extensions such as C-BIOS_Disk that come with the system stay
-installed even if SYSBIOS is removed.
+extension XMLs. The C-BIOS extensions that come with the system (C-BIOS_Disk,
+C-BIOS_Disk_2drives, C-BIOS_MSX-DOS2 and C-BIOS_MSX-MUSIC) stay installed even
+if SYSBIOS is removed.
 
 LEGAL NOTE
 ----------
 MSXCore does not include proprietary MSX BIOS/ROM files. Only free firmware
-and ROMs are bundled (RainBIOS, C-BIOS, zerobas and C-BIOS Disk). Use only
-ROM dumps that you are legally allowed to use.
+and ROMs are bundled (RainBIOS and C-BIOS 0.38, including its disk, MSX-DOS 2
+and MSX-MUSIC ROMs). Use only ROM dumps that you are legally allowed to use.
 
 ------------------------------------------------------------
 
@@ -181,8 +182,9 @@ plantilla para otras máquinas.
 
 MÁQUINA PREDETERMINADA
 ----------------------
-Cualquier máquina listada en el menú F8 (las integradas MSX1/MSX2 o cualquier
-máquina extra de SYSBIOS) puede marcarse como máquina predeterminada:
+Cualquier máquina listada en el menú F8 (las integradas MSX1, MSX2, MSX2+ y
+MSX turbo R, o cualquier máquina extra de SYSBIOS) puede marcarse como máquina
+predeterminada:
 
 1. Abre el menú F8 y elige "Default: ..." (la etiqueta empieza por "Default:").
    El submenú lista todas las máquinas disponibles en F8 y marca la actual con
@@ -193,18 +195,18 @@ máquina extra de SYSBIOS) puede marcarse como máquina predeterminada:
 3. Reinicia openMSX; a partir de entonces se arranca automáticamente la
    máquina elegida.
 
-Para volver a la máquina estándar, abre el mismo submenú y elige "MSX1 zerobas"
-(escribe MSX1_MSXCore en default-machine.txt). El menú OSD completo de openMSX
+Para volver a la máquina estándar, abre el mismo submenú y elige "MSX1"
+(escribe C-BIOS_MSX1 en default-machine.txt). El menú OSD completo de openMSX
 y la consola siguen cambiando de máquina solo para la sesión actual.
 
 Formato de default-machine.txt:
 - Una línea útil con el ID exacto de la máquina, por ejemplo RainBIOS_MSX1 o
-  MSX2_MSXCore. El sufijo .xml opcional se acepta y se elimina.
+  C-BIOS_MSX2. El sufijo .xml opcional se acepta y se elimina.
 - Las líneas vacías y las que empiezan por # se ignoran; se aceptan espacios
   alrededor del ID y finales de línea CRLF de Windows. Solo se permite una
   línea útil.
 - Los ID válidos tienen de 1 a 64 caracteres: letras y dígitos ASCII, guion
-  bajo, punto y guion, empezando por letra o dígito. Nunca pongas una ruta ni
+  bajo, punto, signo más y guion, empezando por letra o dígito. Nunca pongas una ruta ni
   comandos Tcl/consola en este fichero: su contenido se valida y no se evalúa.
 - Se lee primero SYSBIOS/default-machine.txt local (MSXMEDIA/SYSBIOS). En el
   sistema instalado, USB-MSXMEDIA/SYSBIOS/default-machine.txt se usa como
@@ -213,10 +215,9 @@ Formato de default-machine.txt:
 - El XML de la máquina debe estar disponible (en SYSBIOS/machines y enlazado
   por msx-sysbios, o integrado). Si el fichero falta, no se puede leer o es
   inválido, o la máquina no está disponible, el motivo se anota en
-  ~/openmsx.log (y en la consola serie si existe) y se arranca MSX1_MSXCore.
-- Si la máquina predeterminada falla al arrancar, MSXCore prueba
-  MSX1_MSXCore; si esta también falla, mantiene C-BIOS_MSX1 como último
-  respaldo.
+  ~/openmsx.log (y en la consola serie si existe) y se arranca C-BIOS_MSX1.
+- Si la máquina predeterminada falla al arrancar, MSXCore prueba C-BIOS_MSX1
+  (cuando se había elegido otra máquina).
 
 Persistencia:
 - Sistema instalado: la carpeta local es persistente; el marcador sobrevive a
@@ -237,8 +238,8 @@ Ejemplo con RainBIOS MSX1 incluido:
 o crea SYSBIOS/default-machine.txt con:
     RainBIOS_MSX1
 Después reinicia openMSX; el siguiente arranque o reinicio usa RainBIOS MSX1
-por defecto. Para volver, elige MSX1 zerobas en el mismo submenú (o escribe
-MSX1_MSXCore en default-machine.txt).
+por defecto. Para volver, elige MSX1 en el mismo submenú (o escribe
+C-BIOS_MSX1 en default-machine.txt).
 
 AÑADIR UNA EXTENSIÓN
 --------------------
@@ -261,11 +262,12 @@ Para añadir una extensión nueva o personalizada:
        remove_extension MiExt
 
 No edites los ficheros incluidos de openMSX: usa SYSBIOS/extensions/ para tus
-propios XML de extensión. Las extensiones que vienen con el sistema, como
-C-BIOS_Disk, siguen instaladas aunque se borre SYSBIOS.
+propios XML de extensión. Las extensiones C-BIOS que vienen con el sistema
+(C-BIOS_Disk, C-BIOS_Disk_2drives, C-BIOS_MSX-DOS2 y C-BIOS_MSX-MUSIC) siguen
+instaladas aunque se borre SYSBIOS.
 
 NOTA LEGAL
 ----------
 MSXCore no incluye BIOS/ROMs propietarias de MSX. Solo se incluye firmware y
-ROMs libres (RainBIOS, C-BIOS, zerobas y C-BIOS Disk). Usa únicamente volcados
-de ROM que puedas utilizar legalmente.
+ROMs libres (RainBIOS y C-BIOS 0.38, incluidas sus ROMs de disco, MSX-DOS 2 y
+MSX-MUSIC). Usa únicamente volcados de ROM que puedas utilizar legalmente.
