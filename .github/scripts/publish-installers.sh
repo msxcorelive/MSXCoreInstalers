@@ -293,7 +293,13 @@ else
   for variant in "${VARIANTS[@]}"; do
     t1=$(release_info_tag "$latest_release" "$(info_asset winstaller "$variant")" || true)
     t2=$(release_info_tag "$latest_release" "$(info_asset linuxstaller "$variant")" || true)
-    TAGS["$variant"]="${t1:-$t2}"
+    if [ "$t1" = "${IMG_TAG[$variant]}" ]; then
+      TAGS["$variant"]="$t1"
+    elif [ "$t2" = "${IMG_TAG[$variant]}" ]; then
+      TAGS["$variant"]="$t2"
+    else
+      TAGS["$variant"]="${t1:-$t2}"
+    fi
   done
   write_notes "$NOTES"
   echo "Refreshing notes of $latest_release"
