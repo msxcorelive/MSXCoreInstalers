@@ -10,11 +10,12 @@ name: Build LinuxStaller
 #   BUILD-INFO-linuxstaller-amd64.txt / BUILD-INFO-linuxstaller-x86.txt
 #
 # Triggers:
-#   - workflow_dispatch: manual build; optional draft Release.
-#   - push of a linuxstaller-v* tag: build and publish the Release.
+#   - workflow_dispatch: manual build; optional publish/update of the shared
+#     MSXCore Installers release.
+#   - push of a linuxstaller-v* tag: build and publish the shared release.
 #   - schedule (daily, 03:30 UTC): check the latest official image releases and
-#     build only the architectures whose per-architecture Release
-#     linuxstaller-<arch>-<image_tag> does not exist yet.
+#     build only the variants whose BUILD-INFO in the latest installers-*
+#     release does not reference that image tag yet.
 
 on:
   workflow_dispatch:
@@ -41,7 +42,7 @@ on:
         type: boolean
         default: true
       publish:
-        description: "Upload a draft Release with the AppImages"
+        description: "Create or update the shared MSXCore Installers release"
         type: boolean
         default: false
   push:
@@ -80,8 +81,21 @@ jobs:
           set -euo pipefail
           entries=()
           summary=""
+          latest_rel=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq '.[] | select((.draft|not) and (.tag_name|startswith("installers-"))) | [.created_at, .tag_name] | @tsv' \
+            | sort -r | awk 'NR==1{print $2}')
+          release_info_tag() {
+            local rel="$1" info="$2" id
+            [ -n "$rel" ] || return 1
+            id=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$rel" \
+              --jq ".assets[] | select(.name == \"$info\") | .id" | awk 'NR==1{print; exit}')
+            [ -n "$id" ] || return 1
+            gh api -H "Accept: application/octet-stream" \
+              "repos/$GITHUB_REPOSITORY/releases/assets/$id" \
+              | awk -F ':' '/^image tag[[:space:]]*:/{v=$2; gsub(/^[[:space:]]+|[[:space:]]+$/,"",v); print v; exit}'
+          }
           add() {
-            arch="$1"; repo="$2"; image="$3"; tag="$4"
+            arch="$1"; repo="$2"; image="$3"; tag="$4"; info="$5"
             if [ -z "$tag" ]; then
               if ! tag=$(gh release view --repo "$repo" --json tagName --jq .tagName 2>/dev/null); then
                 if [ "$IS_SCHEDULE" = "true" ]; then
@@ -93,9 +107,8 @@ jobs:
               fi
             fi
             if [ "$IS_SCHEDULE" = "true" ]; then
-              rel="linuxstaller-${arch}-${tag}"
-              if gh release view "$rel" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-                summary="${summary}${arch}: ${repo}@${tag} -> ${rel} already exists, skipped"$'\n'
+              if [ -n "$latest_rel" ] && [ "$(release_info_tag "$latest_rel" "$info" || true)" = "$tag" ]; then
+                summary="${summary}${arch}: ${repo}@${tag} -> already current in ${latest_rel}, skipped"$'\n'
                 return
               fi
             fi
@@ -103,15 +116,15 @@ jobs:
             summary="${summary}${arch}: ${repo}@${tag} (${image})"$'\n'
           }
           case "$REQUESTED_ARCH" in
-            amd64) add amd64 msxcorelive/MSXCore msxcore-live-amd64.img "$TAG_AMD64" ;;
-            x86)   add x86   msxcorelive/MSXCore_x86 msxcore-live-x86.img "$TAG_X86" ;;
+            amd64) add amd64 msxcorelive/MSXCore msxcore-live-amd64.img "$TAG_AMD64" BUILD-INFO-linuxstaller-amd64.txt ;;
+            x86)   add x86   msxcorelive/MSXCore_x86 msxcore-live-x86.img "$TAG_X86" BUILD-INFO-linuxstaller-x86.txt ;;
             modern-amd64)
-                   add modern-amd64 msxcorelive/MSXCore_Modern msxcore-modern-amd64.img "$TAG_MODERN" ;;
-            all)   add amd64 msxcorelive/MSXCore msxcore-live-amd64.img "$TAG_AMD64"
-                   add x86   msxcorelive/MSXCore_x86 msxcore-live-x86.img "$TAG_X86"
-                   add modern-amd64 msxcorelive/MSXCore_Modern msxcore-modern-amd64.img "$TAG_MODERN" ;;
-            *)     add amd64 msxcorelive/MSXCore msxcore-live-amd64.img "$TAG_AMD64"
-                   add x86   msxcorelive/MSXCore_x86 msxcore-live-x86.img "$TAG_X86" ;;
+                   add modern-amd64 msxcorelive/MSXCore_Modern msxcore-modern-amd64.img "$TAG_MODERN" BUILD-INFO-linuxstaller-modern-amd64.txt ;;
+            all)   add amd64 msxcorelive/MSXCore msxcore-live-amd64.img "$TAG_AMD64" BUILD-INFO-linuxstaller-amd64.txt
+                   add x86   msxcorelive/MSXCore_x86 msxcore-live-x86.img "$TAG_X86" BUILD-INFO-linuxstaller-x86.txt
+                   add modern-amd64 msxcorelive/MSXCore_Modern msxcore-modern-amd64.img "$TAG_MODERN" BUILD-INFO-linuxstaller-modern-amd64.txt ;;
+            *)     add amd64 msxcorelive/MSXCore msxcore-live-amd64.img "$TAG_AMD64" BUILD-INFO-linuxstaller-amd64.txt
+                   add x86   msxcorelive/MSXCore_x86 msxcore-live-x86.img "$TAG_X86" BUILD-INFO-linuxstaller-x86.txt ;;
           esac
           if [ "${#entries[@]}" -gt 0 ]; then
             matrix="{\"include\":[$(IFS=,; echo "${entries[*]}")]}"
@@ -350,143 +363,29 @@ jobs:
             LinuxStaller/dist/BUILD-INFO-linuxstaller-${{ matrix.arch }}.txt
 
   release:
-    name: Publish release
+    name: Publish consolidated release
     needs: [select, build]
     if: ${{ !cancelled() && needs.select.result == 'success' && needs.build.result == 'success' && (github.event_name == 'push' || github.event_name == 'schedule' || inputs.publish) }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     permissions:
       contents: write
+    concurrency:
+      group: publish-installers
+      cancel-in-progress: false
     steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
       - name: Download artifacts
         uses: actions/download-artifact@v4
         with:
           path: dist
           merge-multiple: true
 
-      - name: Compose release notes
+      - name: Publish consolidated release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          shopt -s nullglob
-          cd dist
-          : > plan.tsv
-
-          notes_for() {
-            local out="$1"; shift
-            local table_en='| AppImage | Size (bytes) | SHA-256 |\n|---|---:|---|\n'
-            local table_es='| AppImage | Tamano (bytes) | SHA-256 |\n|---|---:|---|\n'
-            local f size hash
-            for f in "$@"; do
-              case "$f" in *.AppImage) ;; *) continue ;; esac
-              size=$(stat -c %s "$f")
-              hash=$(awk '{print $1}' "$f.sha256")
-              table_en="${table_en}| \`$f\` | $size | \`$hash\` |\n"
-              table_es="${table_es}| \`$f\` | $size | \`$hash\` |\n"
-            done
-            {
-              echo "# MSXCore LinuxStaller"
-              echo
-              echo "Built from the official MSXCore images listed below. Run the AppImage"
-              echo "that matches your target edition: \`-amd64\` for MSXCore, \`-x86\` for"
-              echo "MSXCore_x86, \`-modern-amd64\` for MSXCore Modern. All are self-contained"
-              echo "portable AppImages for x86_64 Linux desktops."
-              echo
-              echo "## English"
-              echo
-              printf "$table_en"
-              echo
-              echo "- Writes the ISO/EFI area to a USB drive and rebuilds a fresh FAT32 \`MSXMEDIA\`"
-              echo "  partition (1,024 MiB by default, 128-32,768 MiB custom) with the MSXMEDIA tree"
-              echo "  (ROM/CAS/DSK/UTILES/SYSBIOS/LOCALDISK, README.TXT and LEEME.TXT)."
-              echo "- Optional ext2 \`msxpersistence\` partition (30% of the remaining space)."
-              echo "- The system/boot disk can never be selected or written."
-              echo "- Portable: no .NET installation is required; physical writes elevate via \`pkexec\`"
-              echo "  (or show the exact \`sudo\` command if polkit is unavailable)."
-              echo
-              echo "## Espanol"
-              echo
-              printf "$table_es"
-              echo
-              echo "- Graba el area ISO/EFI en un disco USB y regenera una particion FAT32"
-              echo "  \`MSXMEDIA\` (1.024 MiB por defecto, 128-32.768 MiB personalizado) con el"
-              echo "  arbol MSXMEDIA (ROM/CAS/DSK/UTILES/SYSBIOS/LOCALDISK, README.TXT y LEEME.TXT)."
-              echo "- Particion ext2 \`msxpersistence\` opcional (30% del espacio restante)."
-              echo "- El disco de sistema/arranque nunca se puede seleccionar ni escribir."
-              echo "- Portable: no hace falta instalar .NET; la escritura fisica se eleva con \`pkexec\`"
-              echo "  (o muestra el comando \`sudo\` exacto si no hay polkit)."
-              echo
-              echo "## Sources"
-              echo
-              local bi
-              for bi in "$@"; do
-                case "$bi" in
-                  BUILD-INFO-linuxstaller-*.txt) grep -h 'image repo\|image tag\|image sha256' "$bi" | sed 's/  */ /g' || true ;;
-                esac
-              done
-              echo
-              echo "## Full details / Detalles completos"
-              for bi in "$@"; do
-                case "$bi" in
-                  BUILD-INFO-linuxstaller-*.txt)
-                    echo
-                    echo "### $bi"
-                    echo '```'
-                    cat "$bi"
-                    echo '```'
-                    ;;
-                esac
-              done
-            } > "$out"
-          }
-
-          if [ "${{ github.event_name }}" = "schedule" ]; then
-            for arch in amd64 x86; do
-              app="MSXCore-LinuxStaller-$arch.AppImage"
-              info="BUILD-INFO-linuxstaller-$arch.txt"
-              [ -f "$app" ] || continue
-              [ -f "$info" ] || { echo "Missing $info for $app" >&2; exit 1; }
-              img_tag=$(awk -F ':' '/^image tag[[:space:]]*:/{ v=$2; gsub(/^[[:space:]]+|[[:space:]]+$/,"",v); print v }' "$info")
-              [ -n "$img_tag" ] || { echo "Could not read image tag from $info" >&2; exit 1; }
-              rel_tag="linuxstaller-$arch-$img_tag"
-              if gh release view "$rel_tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-                echo "Release $rel_tag already exists; skipping $arch"
-                continue
-              fi
-              notes_for "notes-$arch.md" "$app" "$app.sha256" "$info"
-              printf '%s\t%s\t%s\t%s\n' "$rel_tag" "notes-$arch.md" "false" "$app $app.sha256 $info" >> plan.tsv
-            done
-          else
-            tag="${{ github.ref_name }}"
-            draft=false
-            if [ "${{ github.event_name }}" != "push" ]; then
-              tag="linuxstaller-$(date -u +%Y%m%d-%H%M)"
-              draft=true
-            fi
-            assets=(MSXCore-LinuxStaller-*.AppImage MSXCore-LinuxStaller-*.AppImage.sha256 BUILD-INFO-linuxstaller-*.txt)
-            if [ "${#assets[@]}" -eq 0 ]; then echo "No build assets found" >&2; exit 1; fi
-            notes_for notes.md "${assets[@]}"
-            printf '%s\t%s\t%s\t%s\n' "$tag" "notes.md" "$draft" "${assets[*]}" >> plan.tsv
-          fi
-          cat plan.tsv
-
-      - name: Create GitHub Release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          cd dist
-          while IFS=$'\t' read -r rel_tag notes_file draft files; do
-            [ -n "$rel_tag" ] || continue
-            if gh release view "$rel_tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-              echo "Release $rel_tag already exists; skipping"
-              continue
-            fi
-            read -r -a asset_list <<< "$files"
-            args=(--repo "$GITHUB_REPOSITORY" --title "MSXCore LinuxStaller $rel_tag" --notes-file "$notes_file")
-            if [ "$draft" = "true" ]; then
-              args+=(--draft)
-            fi
-            gh release create "$rel_tag" "${asset_list[@]}" "${args[@]}"
-          done < plan.tsv
+          TOOL: linuxstaller
+          DIST: dist
+        run: bash .github/scripts/publish-installers.sh

@@ -91,10 +91,9 @@ Workflow: `.github/workflows/build-winstaller.yml`
    64-byte footer, verifies the footer and embedded slice, runs the FAT32/ext2 self-tests,
    optionally writes to a temporary 4 GiB VHD and verifies `MSXMEDIA` + `msxpersistence`, and
    uploads `MSXCore-WinStaller-<arch>.exe`, its `.sha256` and `BUILD-INFO-<arch>.txt`.
-3. **release** (when publishing) downloads the artifacts and creates the GitHub Release(s)
-   with bilingual notes. Manual runs create a **draft**; a `winstaller-v*` tag publishes one
-   combined Release; the daily schedule publishes one Release per architecture tagged
-   `winstaller-<arch>-<image_tag>`.
+3. **release** (when publishing) downloads the artifacts and updates the shared
+   consolidated MSXCore Installers release (`installers-YYYYMMDD-HHMMSS`) through
+   `.github/scripts/publish-installers.sh`, which also writes the short release note.
 
 ### LinuxStaller workflow
 
@@ -111,10 +110,26 @@ Workflow: `.github/workflows/build-linuxstaller.yml`
    device and verifies `MSXMEDIA` + `msxpersistence` with `fsck.vfat`/`e2fsck`, and uploads
    `MSXCore-LinuxStaller-<arch>.AppImage`, its `.sha256` and
    `BUILD-INFO-linuxstaller-<arch>.txt`.
-3. **release** (when publishing) downloads the artifacts and creates the GitHub Release(s)
-   with bilingual notes. Manual runs create a **draft**; a `linuxstaller-v*` tag publishes
-   one combined Release; the daily schedule publishes one Release per architecture tagged
-   `linuxstaller-<arch>-<image_tag>`.
+3. **release** (when publishing) downloads the artifacts and updates the same shared
+   consolidated MSXCore Installers release (`installers-YYYYMMDD-HHMMSS`) through
+   `.github/scripts/publish-installers.sh`, which also writes the short release note.
+
+### Consolidated releases
+
+All current WinStaller and LinuxStaller assets (`amd64`, `x86` and `modern-amd64`, with
+their `.sha256` sidecars and `BUILD-INFO` files) live together in a single published
+release tagged `installers-YYYYMMDD-HHMMSS`. The release jobs of both workflows use the
+shared `publish-installers` concurrency group and apply the same rule:
+
+- A **new release** is created only when the latest official image releases of
+  `MSXCore` (amd64), `MSXCore_x86` (x86) and `MSXCore_Modern` (modern-amd64) are all
+  less than 24 hours apart and the complete set of six installers is available for those
+  image tags.
+- If only one or two projects changed (or the three releases are not within 24 hours of
+  each other), the **latest** `installers-*` release is updated in place: changed assets
+  are replaced and any missing current assets are added from the other published release.
+- Release notes are a single short bilingual paragraph with the source image tags; the
+  per-variant `BUILD-INFO-*.txt` files keep the detailed provenance.
 
 ### Triggers
 
@@ -122,22 +137,23 @@ Workflow: `.github/workflows/build-linuxstaller.yml`
   - `workflow_dispatch` inputs `arch` (`both`, `all`, `amd64`, `x86`, `modern-amd64`),
     `image_tag_amd64`, `image_tag_x86`, `image_tag_modern`, `run_vhd_test`, `publish`.
   - Push of a `winstaller-v*` tag.
-  - Daily schedule at **03:00 UTC**: builds only the architectures whose per-architecture
-    Release `winstaller-<arch>-<image_tag>` does not exist yet.
+  - Daily schedule at **03:00 UTC**: builds only the variants whose `BUILD-INFO` in the
+    latest `installers-*` release does not reference the current image tag yet.
 - `build-linuxstaller.yml`:
   - `workflow_dispatch` inputs `arch` (`both`, `all`, `amd64`, `x86`, `modern-amd64`),
     `image_tag_amd64`, `image_tag_x86`, `image_tag_modern`, `run_write_test`, `publish`.
   - Push of a `linuxstaller-v*` tag.
-  - Daily schedule at **03:30 UTC**: builds only the architectures whose per-architecture
-    Release `linuxstaller-<arch>-<image_tag>` does not exist yet.
+  - Daily schedule at **03:30 UTC**: builds only the variants whose `BUILD-INFO` in the
+    latest `installers-*` release does not reference the current image tag yet.
 
 ### Daily synchronization with the image repositories
 
 `msxcorelive/MSXCore`, `msxcorelive/MSXCore_x86` and
 `msxcorelive/MSXCore_Modern` each have the same two synchronization workflows. They read
-the published Releases of this repository and copy the installer assets into the Release
-of the matching image tag in their own repository (`live-*` for classic/x86, `modern-*`
-for MSXCore_Modern), **only when the asset does not already exist there**:
+the published `installers-*` Releases of this repository and copy the installer assets
+into the Release of the matching image tag in their own repository (`live-*` for
+classic/x86, `modern-*` for MSXCore_Modern), **only when the asset does not already exist
+there**:
 
 - `.github/workflows/sync-winstaller.yml` runs daily at 05:00 UTC and copies
   `MSXCore-WinStaller-<variant>.exe`, its `.sha256` and `BUILD-INFO-<variant>.txt`
@@ -168,7 +184,11 @@ gh workflow run build-linuxstaller.yml -f arch=modern-amd64 -f run_write_test=tr
 gh workflow run build-winstaller.yml -f arch=all -f image_tag_amd64=v1.4.2 -f image_tag_x86=v1.4.1 -f image_tag_modern=modern-20261222
 gh workflow run build-linuxstaller.yml -f arch=all -f image_tag_amd64=v1.4.2 -f image_tag_x86=v1.4.1 -f image_tag_modern=modern-20261222
 
-# Official releases
+# Manual build that publishes to the shared consolidated release
+gh workflow run build-winstaller.yml -f arch=all -f publish=true
+gh workflow run build-linuxstaller.yml -f arch=all -f publish=true
+
+# Official releases (push tags)
 git tag winstaller-v1.0.0 && git push origin winstaller-v1.0.0
 git tag linuxstaller-v1.0.0 && git push origin linuxstaller-v1.0.0
 ```

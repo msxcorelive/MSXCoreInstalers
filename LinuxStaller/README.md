@@ -241,8 +241,8 @@ assets/licenses/                   shared RainBIOS license embedded into MSXMEDI
   for MSXCore_Modern (`MSXCore-LinuxStaller-modern-amd64.AppImage`).
 - Integrated in the MSXCoreInstalers repository with the GitHub Actions workflow
   `.github/workflows/build-linuxstaller.yml` (manual dispatch, `linuxstaller-v*` tags and
-  daily per-architecture scheduled builds/releases), the same creation and release logic
-  used by WinStaller. Each build records its source image in
+  daily scheduled builds into the shared consolidated `installers-*` release), the same
+  creation and release logic used by WinStaller. Each build records its source image in
   `BUILD-INFO-linuxstaller-<arch>.txt`; the `msxcorelive/MSXCore` and
   `msxcorelive/MSXCore_x86` repositories sync the AppImage, its `.sha256` and that build info
   into the matching `live-*` Releases with `.github/workflows/sync-linuxstaller.yml`, just

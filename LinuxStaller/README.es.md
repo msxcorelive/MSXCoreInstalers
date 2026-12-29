@@ -246,8 +246,8 @@ assets/licenses/                   licencia RainBIOS compartida embebida en MSXM
   de humo de la GUI bajo WSLg y una escritura física real en memoria USB.
 - Integrado en el repositorio MSXCoreInstalers con el workflow de GitHub Actions
   `.github/workflows/build-linuxstaller.yml` (disparo manual, tags `linuxstaller-v*` y
-  compilaciones/releases diarias por arquitectura), con la misma logica de creacion y
-  publicacion que WinStaller. Cada build registra su imagen origen en
+  compilaciones diarias al release consolidado compartido `installers-*`), con la misma
+  logica de creacion y publicacion que WinStaller. Cada build registra su imagen origen en
   `BUILD-INFO-linuxstaller-<arch>.txt`; los repositorios `msxcorelive/MSXCore` y
   `msxcorelive/MSXCore_x86` sincronizan el AppImage, su `.sha256` y esa info de build en
   los Releases `live-*` correspondientes con `.github/workflows/sync-linuxstaller.yml`,
