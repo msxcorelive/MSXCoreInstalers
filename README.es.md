@@ -93,7 +93,8 @@ Workflow: `.github/workflows/build-winstaller.yml`
    `csc.exe` integrado de .NET Framework, añade el tramo ISO/EFI más el footer de 64 bytes,
    verifica el footer y el tramo embebido, ejecuta los autotests FAT32/ext2, opcionalmente
    escribe en un VHD temporal de 4 GiB y verifica `MSXMEDIA` + `msxpersistence`, y sube
-   `MSXCore-WinStaller-<arch>.exe`, su `.sha256` y `BUILD-INFO-<arch>.txt`.
+   `MSXCore-WinStaller-<arch>.exe`, su `.sha256` y `BUILD-INFO-<arch>.txt` como artifacts
+   del workflow (la info de build no se publica en el release).
 3. **release** (cuando se publica) descarga los artifacts y actualiza el release
    consolidado compartido de MSXCore Installers (`installers-YYYYMMDD-HHMMSS`) mediante
    `.github/scripts/publish-installers.sh`, que también genera la nota breve del release.
@@ -111,7 +112,8 @@ Workflow: `.github/workflows/build-linuxstaller.yml`
    los smoke tests de CLI (`--version`, `--selftest-fat32`, `--selftest-ext2`), opcionalmente
    escribe la maquetación completa en un loop device temporal de 2 GiB y verifica `MSXMEDIA` +
    `msxpersistence` con `fsck.vfat`/`e2fsck`, y sube `MSXCore-LinuxStaller-<arch>.AppImage`, su
-   `.sha256` y `BUILD-INFO-linuxstaller-<arch>.txt`.
+   `.sha256` y `BUILD-INFO-linuxstaller-<arch>.txt` como artifacts del workflow (la info
+   de build no se publica en el release).
 3. **release** (cuando se publica) descarga los artifacts y actualiza el mismo release
    consolidado compartido de MSXCore Installers (`installers-YYYYMMDD-HHMMSS`) mediante
    `.github/scripts/publish-installers.sh`, que también genera la nota breve del release.
@@ -119,8 +121,9 @@ Workflow: `.github/workflows/build-linuxstaller.yml`
 ### Releases consolidados
 
 Todos los assets vigentes de WinStaller y LinuxStaller (`amd64`, `x86` y `modern-amd64`,
-con sus sidecars `.sha256` y archivos `BUILD-INFO`) viven juntos en un único release
-publicado con tag `installers-YYYYMMDD-HHMMSS`. Los jobs de release de ambos workflows usan
+con sus sidecars `.sha256`) viven juntos en un único release publicado con tag
+`installers-YYYYMMDD-HHMMSS`. Los archivos `BUILD-INFO-*.txt` se quedan en los artifacts
+del workflow y no se incluyen en el release. Los jobs de release de ambos workflows usan
 el mismo grupo de concurrencia `publish-installers` y aplican esta regla:
 
 - Se crea un **release nuevo** solo cuando los últimos releases oficiales de imagen de
@@ -131,7 +134,7 @@ el mismo grupo de concurrencia `publish-installers` y aplican esta regla:
   se **actualiza el último** release `installers-*`: se reemplazan los assets cambiados y se
   añaden los assets vigentes que falten desde el otro release publicado.
 - Las notas del release son un único párrafo breve bilingüe con los tags de imagen de
-  origen; los `BUILD-INFO-*.txt` por variante conservan el detalle completo.
+  origen, más un bloque HTML oculto que asigna cada instalador a su tag de imagen.
 
 ### Disparadores
 
@@ -140,35 +143,34 @@ el mismo grupo de concurrencia `publish-installers` y aplican esta regla:
     `image_tag_amd64`, `image_tag_x86`, `image_tag_modern`, `run_vhd_test`, `publish`.
   - Push de un tag `winstaller-v*`.
   - Cron diario a las **03:00 UTC**: revisa las tres variantes (`amd64`, `x86`,
-    `modern-amd64`) y compila solo aquellas cuyo `BUILD-INFO` en el último release
-    `installers-*` todavía no referencia el tag de imagen actual.
+    `modern-amd64`) y compila solo aquellas cuyo tag de imagen registrado en los metadatos
+    del último release `installers-*` todavía no coincide con el tag actual.
 - `build-linuxstaller.yml`:
   - `workflow_dispatch` con inputs `arch` (`both`, `all`, `amd64`, `x86`, `modern-amd64`),
     `image_tag_amd64`, `image_tag_x86`, `image_tag_modern`, `run_write_test`, `publish`.
   - Push de un tag `linuxstaller-v*`.
   - Cron diario a las **03:30 UTC**: revisa las tres variantes (`amd64`, `x86`,
-    `modern-amd64`) y compila solo aquellas cuyo `BUILD-INFO` en el último release
-    `installers-*` todavía no referencia el tag de imagen actual.
+    `modern-amd64`) y compila solo aquellas cuyo tag de imagen registrado en los metadatos
+    del último release `installers-*` todavía no coincide con el tag actual.
 
 ### Sincronización diaria con los repositorios de imágenes
 
 `msxcorelive/MSXCore`, `msxcorelive/MSXCore_x86` y `msxcorelive/MSXCore_Modern` tienen
 cada uno los mismos dos workflows de sincronizacion. Leen los Releases publicados
-`installers-*` de este repositorio y copian los assets de los instaladores al Release del
-mismo tag de imagen (`live-*` para clasico/x86, `modern-*` para MSXCore_Modern) en su
-propio repositorio, **solo si el asset no existe ya alli**:
+`installers-*` de este repositorio, resuelven el tag de imagen desde el bloque de metadatos
+del release y copian los assets de los instaladores al Release de ese tag de imagen
+(`live-*` para clasico/x86, `modern-*` para MSXCore_Modern) en su propio repositorio,
+**solo si el asset no existe ya alli**:
 
 - `.github/workflows/sync-winstaller.yml` se ejecuta a diario a las 05:00 UTC y copia
-  `MSXCore-WinStaller-<variant>.exe`, su `.sha256` y `BUILD-INFO-<variant>.txt`
-  (`<variant>` es `amd64`, `x86` o `modern-amd64`).
+  `MSXCore-WinStaller-<variant>.exe` y su `.sha256` (`<variant>` es `amd64`, `x86` o
+  `modern-amd64`).
 - `.github/workflows/sync-linuxstaller.yml` se ejecuta a diario a las 05:15 UTC y copia
-  `MSXCore-LinuxStaller-<variant>.AppImage`, su `.AppImage.sha256` y
-  `BUILD-INFO-linuxstaller-<variant>.txt`.
+  `MSXCore-LinuxStaller-<variant>.AppImage` y su `.AppImage.sha256`.
 
-La info de build de LinuxStaller usa el prefijo `BUILD-INFO-linuxstaller-` para no chocar
-con `BUILD-INFO-<variant>.txt` de WinStaller en el mismo release de imagen. Ambos workflows
-usan el `GITHUB_TOKEN` propio de cada repositorio, asi que no hace falta PAT ni GitHub App,
-y tambien se pueden lanzar a mano desde la pestana Actions.
+Los archivos `BUILD-INFO-*.txt` no se publican ni se sincronizan. Ambos workflows usan el
+`GITHUB_TOKEN` propio de cada repositorio, asi que no hace falta PAT ni GitHub App, y
+tambien se pueden lanzar a mano desde la pestana Actions.
 
 ### Ejecutarlo
 

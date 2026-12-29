@@ -3,7 +3,9 @@
 #
 # Policy:
 # - All current WinStaller + LinuxStaller assets live in one release tagged
-#   installers-YYYYMMDD-HHMMSS.
+#   installers-YYYYMMDD-HHMMSS. Only the installers and their .sha256 sidecars
+#   are published as release assets; the source image tag map is kept in a
+#   hidden metadata block in the release body.
 # - A new release is created only when the latest official image releases of
 #   MSXCore (amd64), MSXCore_x86 (x86) and MSXCore_Modern (modern-amd64) are
 #   all less than 24 hours apart and the complete set of six installers is
@@ -30,10 +32,10 @@ declare -A REPO_FOR=(
 )
 declare -A IMG_TAG=() IMG_TS=()
 declare -A REL_ASSETS_CACHE=()
-declare -A INFO_TAG_CACHE=()
+declare -A REL_BODY_CACHE=()
 declare -A FRESH=() FRESH_INFO_TAG=()
 declare -A SRC_REL=()
-declare -A TAGS=()
+declare -A FINAL_TAG=()
 
 main_asset() {
   if [ "$1" = "winstaller" ]; then
@@ -69,43 +71,67 @@ release_has_asset() {
   printf '%s\n' "$names" | grep -Fxq -- "$needle"
 }
 
-release_info_tag() {
-  local rel="$1" info="$2" key="$1|$2" id tag
-  if [ -z "${INFO_TAG_CACHE[$key]+x}" ]; then
-    if release_has_asset "$rel" "$info"; then
-      id=$(gh api "repos/$REPO/releases/tags/$rel" \
-        --jq ".assets[] | select(.name == \"$info\") | .id" | awk 'NR==1{print; exit}')
-      if [ -n "$id" ]; then
-        tag=$(gh api -H "Accept: application/octet-stream" \
-          "repos/$REPO/releases/assets/$id" \
-          | awk -F ':' '/^image tag[[:space:]]*:/{v=$2; gsub(/^[[:space:]]+|[[:space:]]+$/,"",v); print v; exit}')
-        INFO_TAG_CACHE["$key"]="$tag"
-      else
-        INFO_TAG_CACHE["$key"]=""
-      fi
-    else
-      INFO_TAG_CACHE["$key"]=""
-    fi
+release_body() {
+  local rel="$1"
+  if [ -z "${REL_BODY_CACHE[$rel]+x}" ]; then
+    REL_BODY_CACHE["$rel"]=$(gh release view "$rel" --repo "$REPO" --json body --jq '.body // ""' 2>/dev/null || true)
   fi
-  printf '%s' "${INFO_TAG_CACHE[$key]}"
+  printf '%s\n' "${REL_BODY_CACHE[$rel]}"
+}
+
+release_meta_lines() {
+  local rel="$1"
+  release_body "$rel" | awk '
+    /^<!-- msxcore-installers$/ { inmeta=1; next }
+    inmeta && /^-->$/ { inmeta=0; next }
+    inmeta && NF >= 3 { print }
+  '
+}
+
+release_tag_for() {
+  local rel="$1" tool="$2" variant="$3"
+  release_meta_lines "$rel" | awk -v t="$tool" -v v="$variant" '$1 == t && $2 == v { print $3; exit }'
 }
 
 download_assets() {
-  local rel="$1" dir="$2" main="$3" info="$4"
+  local rel="$1" dir="$2" main="$3"
   mkdir -p "$dir"
   gh release download "$rel" --repo "$REPO" --dir "$dir" --clobber \
-    --pattern "$main" --pattern "$main.sha256" --pattern "$info"
+    --pattern "$main" --pattern "$main.sha256"
+}
+
+display_tag() {
+  local variant="$1" desired t1 t2
+  desired="${IMG_TAG[$variant]}"
+  t1="${FINAL_TAG[winstaller|$variant]:-}"
+  t2="${FINAL_TAG[linuxstaller|$variant]:-}"
+  if [ "$t1" = "$desired" ]; then
+    printf '%s' "$t1"
+  elif [ "$t2" = "$desired" ]; then
+    printf '%s' "$t2"
+  else
+    printf '%s' "${t1:-$t2}"
+  fi
 }
 
 write_notes() {
-  local out="$1" day t64 t86 tmod
+  local out="$1" day t64 t86 tmod variant tool
   day=$(date -u +%Y-%m-%d)
-  t64="${TAGS[amd64]:-n/a}"
-  t86="${TAGS[x86]:-n/a}"
-  tmod="${TAGS[modern-amd64]:-n/a}"
-  cat > "$out" <<EOF
-Actualizado $day: WinStaller y LinuxStaller para MSXCore \`$t64\`, MSXCore_x86 \`$t86\` y MSXCore Modern \`$tmod\`. Comprueba cada descarga con su archivo \`.sha256\`; los detalles de compilación están en los \`BUILD-INFO-*.txt\`. / Updated $day: WinStaller and LinuxStaller for MSXCore \`$t64\`, MSXCore_x86 \`$t86\` and MSXCore Modern \`$tmod\`; verify downloads with the \`.sha256\` sidecars (build details in \`BUILD-INFO-*.txt\`).
+  t64="$(display_tag amd64)"; t64="${t64:-n/a}"
+  t86="$(display_tag x86)"; t86="${t86:-n/a}"
+  tmod="$(display_tag modern-amd64)"; tmod="${tmod:-n/a}"
+  {
+    cat <<EOF
+Actualizado $day: WinStaller y LinuxStaller para MSXCore \`$t64\`, MSXCore_x86 \`$t86\` y MSXCore Modern \`$tmod\`. Comprueba cada descarga con su archivo \`.sha256\`. / Updated $day: WinStaller and LinuxStaller for MSXCore \`$t64\`, MSXCore_x86 \`$t86\` and MSXCore Modern \`$tmod\`; verify downloads with the \`.sha256\` sidecars.
 EOF
+    echo '<!-- msxcore-installers'
+    for variant in "${VARIANTS[@]}"; do
+      for tool in winstaller linuxstaller; do
+        printf '%s %s %s\n' "$tool" "$variant" "${FINAL_TAG[$tool|$variant]:-}"
+      done
+    done
+    echo '-->'
+  } > "$out"
 }
 
 # Resolve latest official image release and timestamp from each project.
@@ -145,7 +171,8 @@ for rel in "${all_releases[@]:-}"; do
   esac
 done
 
-# Identify fresh artifacts from this build.
+# Identify fresh artifacts from this build (BUILD-INFO stays local to CI and
+# is never uploaded to the release).
 for variant in "${VARIANTS[@]}"; do
   for tool in winstaller linuxstaller; do
     key="$tool|$variant"
@@ -169,7 +196,6 @@ for variant in "${VARIANTS[@]}"; do
   for tool in winstaller linuxstaller; do
     key="$tool|$variant"
     main=$(main_asset "$tool" "$variant")
-    info=$(info_asset "$tool" "$variant")
     SRC_REL["$key"]=""
     if [ "${FRESH[$key]:-0}" = "1" ] && [ "${FRESH_INFO_TAG[$key]:-}" = "$desired" ]; then
       SRC_REL["$key"]="fresh"
@@ -177,8 +203,8 @@ for variant in "${VARIANTS[@]}"; do
     fi
     for rel in "${all_releases[@]:-}"; do
       [ -n "$rel" ] || continue
-      if release_has_asset "$rel" "$main" && release_has_asset "$rel" "$main.sha256" && release_has_asset "$rel" "$info"; then
-        if [ "$(release_info_tag "$rel" "$info")" = "$desired" ]; then
+      if release_has_asset "$rel" "$main" && release_has_asset "$rel" "$main.sha256"; then
+        if [ "$(release_tag_for "$rel" "$tool" "$variant")" = "$desired" ]; then
           SRC_REL["$key"]="$rel"
           break
         fi
@@ -203,8 +229,7 @@ if [ -n "$latest_release" ]; then
   for variant in "${VARIANTS[@]}"; do
     desired="${IMG_TAG[$variant]}"
     for tool in winstaller linuxstaller; do
-      info=$(info_asset "$tool" "$variant")
-      if [ "$(release_info_tag "$latest_release" "$info")" != "$desired" ]; then
+      if [ "$(release_tag_for "$latest_release" "$tool" "$variant")" != "$desired" ]; then
         latest_complete=false
       fi
     done
@@ -232,19 +257,18 @@ if [ "$create_new" = true ]; then
     for tool in winstaller linuxstaller; do
       key="$tool|$variant"
       main=$(main_asset "$tool" "$variant")
-      info=$(info_asset "$tool" "$variant")
       src="${SRC_REL[$key]:-}"
       if [ "$src" = "fresh" ]; then
-        files+=("$DIST/$main" "$DIST/$main.sha256" "$DIST/$info")
-        TAGS["$variant"]=$(info_tag_from_file "$DIST/$info")
+        files+=("$DIST/$main" "$DIST/$main.sha256")
+        FINAL_TAG["$key"]="${FRESH_INFO_TAG[$key]:-}"
       elif [ -n "$src" ]; then
         d="$WORK_DIR/$src"
-        download_assets "$src" "$d" "$main" "$info"
-        files+=("$d/$main" "$d/$main.sha256" "$d/$info")
-        TAGS["$variant"]=$(info_tag_from_file "$d/$info")
+        download_assets "$src" "$d" "$main"
+        files+=("$d/$main" "$d/$main.sha256")
+        FINAL_TAG["$key"]=$(release_tag_for "$src" "$tool" "$variant")
       elif [ -z "$latest_release" ] && [ "${FRESH[$key]:-0}" = "1" ]; then
-        files+=("$DIST/$main" "$DIST/$main.sha256" "$DIST/$info")
-        TAGS["$variant"]="${FRESH_INFO_TAG[$key]:-n/a}"
+        files+=("$DIST/$main" "$DIST/$main.sha256")
+        FINAL_TAG["$key"]="${FRESH_INFO_TAG[$key]:-}"
       fi
     done
   done
@@ -263,18 +287,19 @@ else
     for tool in winstaller linuxstaller; do
       key="$tool|$variant"
       main=$(main_asset "$tool" "$variant")
-      info=$(info_asset "$tool" "$variant")
+      cur=$(release_tag_for "$latest_release" "$tool" "$variant")
       if [ "${FRESH[$key]:-0}" = "1" ]; then
-        uploads+=("$DIST/$main" "$DIST/$main.sha256" "$DIST/$info")
+        uploads+=("$DIST/$main" "$DIST/$main.sha256")
+        FINAL_TAG["$key"]="${FRESH_INFO_TAG[$key]:-}"
       else
         src="${SRC_REL[$key]:-}"
-        if [ -n "$src" ] && [ "$src" != "fresh" ]; then
-          cur=$(release_info_tag "$latest_release" "$info")
-          if [ "$cur" != "${IMG_TAG[$variant]}" ]; then
-            d="$WORK_DIR/$src"
-            download_assets "$src" "$d" "$main" "$info"
-            uploads+=("$d/$main" "$d/$main.sha256" "$d/$info")
-          fi
+        if [ -n "$src" ] && [ "$src" != "fresh" ] && [ "$cur" != "${IMG_TAG[$variant]}" ]; then
+          d="$WORK_DIR/$src"
+          download_assets "$src" "$d" "$main"
+          uploads+=("$d/$main" "$d/$main.sha256")
+          FINAL_TAG["$key"]="${IMG_TAG[$variant]}"
+        else
+          FINAL_TAG["$key"]="$cur"
         fi
       fi
     done
@@ -285,22 +310,6 @@ else
   else
     echo "No changed assets to upload to $latest_release"
   fi
-  for k in "${!INFO_TAG_CACHE[@]}"; do
-    case "$k" in
-      "$latest_release|"*) unset "INFO_TAG_CACHE[$k]" ;;
-    esac
-  done
-  for variant in "${VARIANTS[@]}"; do
-    t1=$(release_info_tag "$latest_release" "$(info_asset winstaller "$variant")" || true)
-    t2=$(release_info_tag "$latest_release" "$(info_asset linuxstaller "$variant")" || true)
-    if [ "$t1" = "${IMG_TAG[$variant]}" ]; then
-      TAGS["$variant"]="$t1"
-    elif [ "$t2" = "${IMG_TAG[$variant]}" ]; then
-      TAGS["$variant"]="$t2"
-    else
-      TAGS["$variant"]="${t1:-$t2}"
-    fi
-  done
   write_notes "$NOTES"
   echo "Refreshing notes of $latest_release"
   cat "$NOTES"

@@ -90,7 +90,8 @@ Workflow: `.github/workflows/build-winstaller.yml`
    compiles with the built-in .NET Framework `csc.exe`, appends the ISO/EFI slice plus the
    64-byte footer, verifies the footer and embedded slice, runs the FAT32/ext2 self-tests,
    optionally writes to a temporary 4 GiB VHD and verifies `MSXMEDIA` + `msxpersistence`, and
-   uploads `MSXCore-WinStaller-<arch>.exe`, its `.sha256` and `BUILD-INFO-<arch>.txt`.
+   uploads `MSXCore-WinStaller-<arch>.exe`, its `.sha256` and `BUILD-INFO-<arch>.txt`
+   as workflow artifacts (the build info is not published to the release).
 3. **release** (when publishing) downloads the artifacts and updates the shared
    consolidated MSXCore Installers release (`installers-YYYYMMDD-HHMMSS`) through
    `.github/scripts/publish-installers.sh`, which also writes the short release note.
@@ -109,7 +110,8 @@ Workflow: `.github/workflows/build-linuxstaller.yml`
    `--selftest-ext2`), optionally writes the complete layout to a temporary 2 GiB loop
    device and verifies `MSXMEDIA` + `msxpersistence` with `fsck.vfat`/`e2fsck`, and uploads
    `MSXCore-LinuxStaller-<arch>.AppImage`, its `.sha256` and
-   `BUILD-INFO-linuxstaller-<arch>.txt`.
+   `BUILD-INFO-linuxstaller-<arch>.txt` as workflow artifacts (the build info is not
+   published to the release).
 3. **release** (when publishing) downloads the artifacts and updates the same shared
    consolidated MSXCore Installers release (`installers-YYYYMMDD-HHMMSS`) through
    `.github/scripts/publish-installers.sh`, which also writes the short release note.
@@ -117,9 +119,10 @@ Workflow: `.github/workflows/build-linuxstaller.yml`
 ### Consolidated releases
 
 All current WinStaller and LinuxStaller assets (`amd64`, `x86` and `modern-amd64`, with
-their `.sha256` sidecars and `BUILD-INFO` files) live together in a single published
-release tagged `installers-YYYYMMDD-HHMMSS`. The release jobs of both workflows use the
-shared `publish-installers` concurrency group and apply the same rule:
+their `.sha256` sidecars) live together in a single published release tagged
+`installers-YYYYMMDD-HHMMSS`. The `BUILD-INFO-*.txt` files stay in the workflow artifacts
+and are not included in the release. The release jobs of both workflows use the shared
+`publish-installers` concurrency group and apply the same rule:
 
 - A **new release** is created only when the latest official image releases of
   `MSXCore` (amd64), `MSXCore_x86` (x86) and `MSXCore_Modern` (modern-amd64) are all
@@ -128,8 +131,8 @@ shared `publish-installers` concurrency group and apply the same rule:
 - If only one or two projects changed (or the three releases are not within 24 hours of
   each other), the **latest** `installers-*` release is updated in place: changed assets
   are replaced and any missing current assets are added from the other published release.
-- Release notes are a single short bilingual paragraph with the source image tags; the
-  per-variant `BUILD-INFO-*.txt` files keep the detailed provenance.
+- Release notes are a single short bilingual paragraph with the source image tags, plus a
+  hidden HTML comment block mapping each installer to its source image tag.
 
 ### Triggers
 
@@ -138,36 +141,34 @@ shared `publish-installers` concurrency group and apply the same rule:
     `image_tag_amd64`, `image_tag_x86`, `image_tag_modern`, `run_vhd_test`, `publish`.
   - Push of a `winstaller-v*` tag.
   - Daily schedule at **03:00 UTC**: checks all three variants (`amd64`, `x86`,
-    `modern-amd64`) and builds only those whose `BUILD-INFO` in the latest `installers-*`
-    release does not reference the current image tag yet.
+    `modern-amd64`) and builds only those whose recorded image tag in the latest
+    `installers-*` release metadata does not match the current image tag yet.
 - `build-linuxstaller.yml`:
   - `workflow_dispatch` inputs `arch` (`both`, `all`, `amd64`, `x86`, `modern-amd64`),
     `image_tag_amd64`, `image_tag_x86`, `image_tag_modern`, `run_write_test`, `publish`.
   - Push of a `linuxstaller-v*` tag.
   - Daily schedule at **03:30 UTC**: checks all three variants (`amd64`, `x86`,
-    `modern-amd64`) and builds only those whose `BUILD-INFO` in the latest `installers-*`
-    release does not reference the current image tag yet.
+    `modern-amd64`) and builds only those whose recorded image tag in the latest
+    `installers-*` release metadata does not match the current image tag yet.
 
 ### Daily synchronization with the image repositories
 
 `msxcorelive/MSXCore`, `msxcorelive/MSXCore_x86` and
 `msxcorelive/MSXCore_Modern` each have the same two synchronization workflows. They read
-the published `installers-*` Releases of this repository and copy the installer assets
-into the Release of the matching image tag in their own repository (`live-*` for
-classic/x86, `modern-*` for MSXCore_Modern), **only when the asset does not already exist
-there**:
+the published `installers-*` Releases of this repository, resolve the source image tag
+from the release metadata block and copy the installer assets into the Release of that
+image tag in their own repository (`live-*` for classic/x86, `modern-*` for
+MSXCore_Modern), **only when the asset does not already exist there**:
 
 - `.github/workflows/sync-winstaller.yml` runs daily at 05:00 UTC and copies
-  `MSXCore-WinStaller-<variant>.exe`, its `.sha256` and `BUILD-INFO-<variant>.txt`
-  (`<variant>` is `amd64`, `x86` or `modern-amd64`).
+  `MSXCore-WinStaller-<variant>.exe` and its `.sha256` (`<variant>` is `amd64`, `x86` or
+  `modern-amd64`).
 - `.github/workflows/sync-linuxstaller.yml` runs daily at 05:15 UTC and copies
-  `MSXCore-LinuxStaller-<variant>.AppImage`, its `.AppImage.sha256` and
-  `BUILD-INFO-linuxstaller-<variant>.txt`.
+  `MSXCore-LinuxStaller-<variant>.AppImage` and its `.AppImage.sha256`.
 
-The LinuxStaller build info uses the `BUILD-INFO-linuxstaller-` prefix so it does not
-collide with the WinStaller `BUILD-INFO-<variant>.txt` in the same image release. Both
-workflows use each repository's own `GITHUB_TOKEN`, so no PAT or GitHub App is required,
-and both can also be started manually from the Actions tab.
+`BUILD-INFO-*.txt` files are not published and are not synchronized. Both workflows use
+each repository's own `GITHUB_TOKEN`, so no PAT or GitHub App is required, and both can
+also be started manually from the Actions tab.
 
 ### Running it
 

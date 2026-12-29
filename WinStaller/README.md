@@ -92,8 +92,9 @@ Embedded slice SHA-256:
 - x86: `d1d4e40508a0201cf4ced0c70645f78a517bc90f6f3423669d5f69b5616f20d1` (full
   `msxcore-live-x86.img` SHA-256
   `f63f26d9587fc0975b7334b6856cca13345e56990e0db198a575baf3d46daa96`).
-- modern-amd64: slice and image SHA-256 are recorded in `BUILD-INFO-modern-amd64.txt`
-  and the Release; the slice and MSXMEDIA geometry are read from the image MBR.
+- modern-amd64: slice and image SHA-256 are recorded in the workflow artifact
+  `BUILD-INFO-modern-amd64.txt`; the slice and MSXMEDIA geometry are read from the image
+  MBR.
 
 | MBR slot | Contents | Start | Size | Type |
 |---|---|---|---|---|

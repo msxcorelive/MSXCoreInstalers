@@ -99,9 +99,9 @@ SHA-256 del tramo embebido:
 - x86: `d1d4e40508a0201cf4ced0c70645f78a517bc90f6f3423669d5f69b5616f20d1` (SHA-256 de
   la imagen completa `msxcore-live-x86.img`:
   `f63f26d9587fc0975b7334b6856cca13345e56990e0db198a575baf3d46daa96`).
-- modern-amd64: el SHA-256 del tramo y de la imagen se registran en
-  `BUILD-INFO-modern-amd64.txt` y el Release; el tramo y la geometría de MSXMEDIA se leen
-  del MBR de la imagen.
+- modern-amd64: el SHA-256 del tramo y de la imagen se registran en el artifact del
+  workflow `BUILD-INFO-modern-amd64.txt`; el tramo y la geometría de MSXMEDIA se leen del
+  MBR de la imagen.
 
 | Ranura MBR | Contenido | Inicio | Tamaño | Tipo |
 |---|---|---|---|---|

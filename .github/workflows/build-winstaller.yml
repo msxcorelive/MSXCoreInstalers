@@ -14,8 +14,9 @@ name: Build WinStaller
 #     MSXCore Installers release.
 #   - push of a winstaller-v* tag: build and publish the shared release.
 #   - schedule (daily, 03:00 UTC): check the latest official image releases and
-#     build only the variants whose BUILD-INFO in the latest installers-*
-#     release does not reference that image tag yet.
+#     build only the variants whose image tag recorded in the latest
+#     installers-* release metadata does not match yet. BUILD-INFO stays in
+#     the workflow artifacts and is not uploaded to the release.
 
 on:
   workflow_dispatch:
@@ -84,18 +85,20 @@ jobs:
           latest_rel=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
             --jq '.[] | select((.draft|not) and (.tag_name|startswith("installers-"))) | [.created_at, .tag_name] | @tsv' \
             | sort -r | awk 'NR==1{print $2}')
-          release_info_tag() {
-            local rel="$1" info="$2" id
-            [ -n "$rel" ] || return 1
-            id=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$rel" \
-              --jq ".assets[] | select(.name == \"$info\") | .id" | awk 'NR==1{print; exit}')
-            [ -n "$id" ] || return 1
-            gh api -H "Accept: application/octet-stream" \
-              "repos/$GITHUB_REPOSITORY/releases/assets/$id" \
-              | awk -F ':' '/^image tag[[:space:]]*:/{v=$2; gsub(/^[[:space:]]+|[[:space:]]+$/,"",v); print v; exit}'
+          latest_body=""
+          if [ -n "$latest_rel" ]; then
+            latest_body=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$latest_rel" \
+              --jq '.body // ""' 2>/dev/null || true)
+          fi
+          release_meta_tag() {
+            printf '%s\n' "$latest_body" | awk -v t="$1" -v v="$2" '
+              /^<!-- msxcore-installers$/ { inmeta=1; next }
+              inmeta && /^-->$/ { inmeta=0; next }
+              inmeta && $1 == t && $2 == v { print $3; exit }
+            '
           }
           add() {
-            arch="$1"; repo="$2"; image="$3"; tag="$4"; info="$5"
+            arch="$1"; repo="$2"; image="$3"; tag="$4"; tool="$5"; variant="$6"
             if [ -z "$tag" ]; then
               if ! tag=$(gh release view --repo "$repo" --json tagName --jq .tagName 2>/dev/null); then
                 if [ "$IS_SCHEDULE" = "true" ]; then
@@ -107,7 +110,7 @@ jobs:
               fi
             fi
             if [ "$IS_SCHEDULE" = "true" ]; then
-              if [ -n "$latest_rel" ] && [ "$(release_info_tag "$latest_rel" "$info" || true)" = "$tag" ]; then
+              if [ -n "$latest_rel" ] && [ "$(release_meta_tag "$tool" "$variant")" = "$tag" ]; then
                 summary="${summary}${arch}: ${repo}@${tag} -> already current in ${latest_rel}, skipped"$'\n'
                 return
               fi
@@ -116,15 +119,15 @@ jobs:
             summary="${summary}${arch}: ${repo}@${tag} (${image})"$'\n'
           }
           case "$REQUESTED_ARCH" in
-            amd64) add amd64 msxcorelive/MSXCore msxcore-live-amd64.img "$TAG_AMD64" BUILD-INFO-amd64.txt ;;
-            x86)   add x86   msxcorelive/MSXCore_x86 msxcore-live-x86.img "$TAG_X86" BUILD-INFO-x86.txt ;;
+            amd64) add amd64 msxcorelive/MSXCore msxcore-live-amd64.img "$TAG_AMD64" winstaller amd64 ;;
+            x86)   add x86   msxcorelive/MSXCore_x86 msxcore-live-x86.img "$TAG_X86" winstaller x86 ;;
             modern-amd64)
-                   add modern-amd64 msxcorelive/MSXCore_Modern msxcore-modern-amd64.img "$TAG_MODERN" BUILD-INFO-modern-amd64.txt ;;
-            all)   add amd64 msxcorelive/MSXCore msxcore-live-amd64.img "$TAG_AMD64" BUILD-INFO-amd64.txt
-                   add x86   msxcorelive/MSXCore_x86 msxcore-live-x86.img "$TAG_X86" BUILD-INFO-x86.txt
-                   add modern-amd64 msxcorelive/MSXCore_Modern msxcore-modern-amd64.img "$TAG_MODERN" BUILD-INFO-modern-amd64.txt ;;
-            *)     add amd64 msxcorelive/MSXCore msxcore-live-amd64.img "$TAG_AMD64" BUILD-INFO-amd64.txt
-                   add x86   msxcorelive/MSXCore_x86 msxcore-live-x86.img "$TAG_X86" BUILD-INFO-x86.txt ;;
+                   add modern-amd64 msxcorelive/MSXCore_Modern msxcore-modern-amd64.img "$TAG_MODERN" winstaller modern-amd64 ;;
+            all)   add amd64 msxcorelive/MSXCore msxcore-live-amd64.img "$TAG_AMD64" winstaller amd64
+                   add x86   msxcorelive/MSXCore_x86 msxcore-live-x86.img "$TAG_X86" winstaller x86
+                   add modern-amd64 msxcorelive/MSXCore_Modern msxcore-modern-amd64.img "$TAG_MODERN" winstaller modern-amd64 ;;
+            *)     add amd64 msxcorelive/MSXCore msxcore-live-amd64.img "$TAG_AMD64" winstaller amd64
+                   add x86   msxcorelive/MSXCore_x86 msxcore-live-x86.img "$TAG_X86" winstaller x86 ;;
           esac
           if [ "${#entries[@]}" -gt 0 ]; then
             matrix="{\"include\":[$(IFS=,; echo "${entries[*]}")]}"
