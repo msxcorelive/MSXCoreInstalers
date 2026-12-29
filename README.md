@@ -137,14 +137,16 @@ shared `publish-installers` concurrency group and apply the same rule:
   - `workflow_dispatch` inputs `arch` (`both`, `all`, `amd64`, `x86`, `modern-amd64`),
     `image_tag_amd64`, `image_tag_x86`, `image_tag_modern`, `run_vhd_test`, `publish`.
   - Push of a `winstaller-v*` tag.
-  - Daily schedule at **03:00 UTC**: builds only the variants whose `BUILD-INFO` in the
-    latest `installers-*` release does not reference the current image tag yet.
+  - Daily schedule at **03:00 UTC**: checks all three variants (`amd64`, `x86`,
+    `modern-amd64`) and builds only those whose `BUILD-INFO` in the latest `installers-*`
+    release does not reference the current image tag yet.
 - `build-linuxstaller.yml`:
   - `workflow_dispatch` inputs `arch` (`both`, `all`, `amd64`, `x86`, `modern-amd64`),
     `image_tag_amd64`, `image_tag_x86`, `image_tag_modern`, `run_write_test`, `publish`.
   - Push of a `linuxstaller-v*` tag.
-  - Daily schedule at **03:30 UTC**: builds only the variants whose `BUILD-INFO` in the
-    latest `installers-*` release does not reference the current image tag yet.
+  - Daily schedule at **03:30 UTC**: checks all three variants (`amd64`, `x86`,
+    `modern-amd64`) and builds only those whose `BUILD-INFO` in the latest `installers-*`
+    release does not reference the current image tag yet.
 
 ### Daily synchronization with the image repositories
 

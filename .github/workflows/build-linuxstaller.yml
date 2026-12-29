@@ -72,7 +72,7 @@ jobs:
         id: resolve
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REQUESTED_ARCH: ${{ inputs.arch || 'both' }}
+          REQUESTED_ARCH: ${{ github.event_name == 'schedule' && 'all' || inputs.arch || 'both' }}
           TAG_AMD64: ${{ inputs.image_tag_amd64 }}
           TAG_X86: ${{ inputs.image_tag_x86 }}
           TAG_MODERN: ${{ inputs.image_tag_modern }}
